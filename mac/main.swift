@@ -178,6 +178,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if let u = Bundle.main.url(forResource: "panic", withExtension: "js"), let js = try? String(contentsOf: u) {
       cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
+    if let u = Bundle.main.url(forResource: "theme", withExtension: "js"), let js = try? String(contentsOf: u) {   // fonts, colours, gradient
+      cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
     cfg.userContentController.add(self, name: "notify")
     cfg.userContentController.add(self, name: "sent")
     cfg.userContentController.add(self, name: "open")
@@ -249,7 +252,31 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
   func windowDidBecomeKey(_ n: Notification) { applyBlur() }
   func windowDidResignKey(_ n: Notification) { applyBlur() }
-  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic() } }
+  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook() } }
+
+  // ---------- look: style + text size (assets/theme.js) ----------
+  static let styleKeys = ["hyper", "terminal", "mono", "messenger"]
+  static let styleNames = ["Hyper (Blue–Red Gradient)", "Terminal (Green)", "Full Mono (Green)", "Messenger Default"]
+  static let sizeKeys = ["small", "normal", "large"]
+  static let sizeNames = ["Small", "Normal", "Large"]
+  var look: String {
+    get { let v = UserDefaults.standard.string(forKey: "style") ?? "hyper"; return Delegate.styleKeys.contains(v) ? v : "hyper" }
+    set { UserDefaults.standard.set(newValue, forKey: "style") }
+  }
+  var textSize: String {
+    get { let v = UserDefaults.standard.string(forKey: "textSize") ?? "normal"; return Delegate.sizeKeys.contains(v) ? v : "normal" }
+    set { UserDefaults.standard.set(newValue, forKey: "textSize") }
+  }
+  func applyLook() { web.evaluateJavaScript("window.__chatsTheme && window.__chatsTheme('\(look)','\(textSize)')", completionHandler: nil) }
+  @objc func setStyle(_ i: NSMenuItem) { look = Delegate.styleKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }; applyLook() }
+  @objc func setTextSize(_ i: NSMenuItem) { textSize = Delegate.sizeKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }; applyLook() }
+  func choiceItem(_ title: String, _ names: [String], _ keys: [String], _ current: String, _ action: Selector) -> NSMenuItem {
+    let i = NSMenuItem(title: title, action: nil, keyEquivalent: ""); let m = NSMenu(title: title)
+    for (n, name) in names.enumerated() {
+      let o = NSMenuItem(title: name, action: action, keyEquivalent: ""); o.tag = n; o.state = keys[n] == current ? .on : .off; m.addItem(o)
+    }
+    i.submenu = m; return i
+  }
 
   // ---------- notification privacy, quiet hours, panic ----------
   var showPreviews: Bool {                                   // default: sender only, no message text
@@ -540,7 +567,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem(), previewsItem(), quietItem(), .separator(), panicItem()])
+                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem(), previewsItem(), quietItem(), .separator(),
+                 choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
+                 choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
                    item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
                    item("Close", #selector(NSWindow.performClose(_:)), "w")])

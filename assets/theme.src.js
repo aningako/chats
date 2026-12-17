@@ -1,0 +1,78 @@
+// Chats look: fonts, colours, flowing gradient bubbles and text size on top of Messenger.
+// The app calls window.__chatsTheme(style, size). Styles: hyper | terminal | mono | messenger. Sizes: small | normal | large.
+// Fonts: Inter and JetBrains Mono (SIL Open Font License 1.1, see assets/fonts). Created by aning with the help of Claude.
+(function () {
+  if (window.__chatsTheme) return;
+  if (!/(^|\.)(facebook|messenger)\.com$/.test(location.hostname)) return;
+  const FACES = __FACES__;
+  const SANS = "'Chats Inter','Segoe UI',system-ui,-apple-system,'Segoe UI Emoji','Apple Color Emoji',sans-serif";
+  const MONO = "'Chats Mono',ui-monospace,Menlo,Consolas,'Segoe UI Emoji','Apple Color Emoji',monospace";
+  const ACCENT_VARS = ['--accent', '--base-blue', '--text-badge-info-background', '--focus-ring-blue', '--progress-ring-blue-foreground',
+    '--switch-active', '--toggle-active-background', '--input-label-color-highlighted', '--primary-button-background', '--dataviz-blue-primary'];
+  const LINK_VARS = ['--blue-link', '--toast-text-link', '--primary-deemphasized-button-text', '--primary-deemphasized-button-icon'];
+  const STYLES = {
+    hyper:    { accent: '#2F6BFF', link: '#7FA2FF', soft: '47,107,255', hot: '#FF2E4D', bubble: '#2F6BFF', grad: 'linear-gradient(170deg,#2F6BFF 15%,#FF2E4D 90%)', font: 'mix' },
+    terminal: { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mix' },
+    mono:     { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mono' },
+    messenger: null
+  };
+  const SIZES = { small: 14, normal: 15, large: 17 };
+  let style = 'hyper', size = 'normal';
+  try { const saved = JSON.parse(localStorage.getItem('chats-look') || 'null'); if (saved) { if (saved.s in STYLES) style = saved.s; if (saved.z in SIZES) size = saved.z; } } catch (e) {}
+
+  // Messenger paints your bubbles with atomic classes whose names change between releases: find them at runtime
+  let sheetCount = -1, bubbleSels = [];
+  function bubbleSelectors() {
+    if (document.styleSheets.length === sheetCount) return bubbleSels;
+    sheetCount = document.styleSheets.length; const found = new Set();
+    for (const s of document.styleSheets) {
+      let rules; try { rules = s.cssRules; } catch (e) { continue; }
+      for (const r of rules) if (r.selectorText && r.style && /--chat-outgoing-message-bubble-background-color/.test(r.style.backgroundColor || '')) found.add(r.selectorText);
+    }
+    bubbleSels = [...found]; return bubbleSels;
+  }
+  function css() {
+    let out = '';
+    if (size !== 'normal') out += 'html{font-size:' + (16 * SIZES[size] / 15).toFixed(2) + 'px !important}';
+    const t = STYLES[style]; if (!t) return out;
+    const body = t.font === 'mono' ? MONO : SANS;
+    let v = '';
+    for (const k of ACCENT_VARS) v += k + ':' + t.accent + ' !important;';
+    for (const k of LINK_VARS) v += k + ':' + t.link + ' !important;';
+    v += '--primary-deemphasized-button-background:rgba(' + t.soft + ',.18) !important;--hosted-view-selected-state:rgba(' + t.soft + ',.1) !important;' +
+         '--text-highlight:rgba(' + t.soft + ',.4) !important;--progress-ring-blue-background:rgba(' + t.soft + ',.2) !important;' +
+         '--cursor:' + t.hot + ' !important;--story-unseen:' + t.hot + ' !important;' +
+         '--chat-outgoing-message-bubble-background-color:' + t.bubble + ' !important;--chat-incoming-message-bubble-background-color:#1B1E24 !important;' +
+         '--chat-bubble-border-radius:14px !important;';
+    for (const k of ['--font-family-segoe', '--font-family-default', '--font-family-system-fds', '--font-family-apple']) v += k + ':' + body + ' !important;';
+    out += FACES + '*{' + v + '}';
+    out += 'body,body *:not(svg):not(svg *){font-family:' + body + ' !important}';
+    if (t.font === 'mono') out += 'body{letter-spacing:-.2px}';
+    // names, titles and times in mono: the terminal touch
+    out += "html body :is(h1,h2,h3,[role=heading]),html body :is(h1,h2,h3,[role=heading]) *," +
+           "html body [role=navigation] a[href*='/t/'] div>span[dir=auto],html body [role=navigation] a[href*='/t/'] div>span[dir=auto] *," +
+           'html body abbr,html body abbr *{font-family:' + MONO + ' !important;letter-spacing:-.3px}';
+    if (t.grad) {
+      const sels = bubbleSelectors();
+      // fixed to the window: the colour follows where a bubble is on screen (blue at the top, red at the bottom)
+      if (sels.length) out += sels.join(',') + '{background-image:' + t.grad + ' !important;background-attachment:fixed !important;background-size:100vw 100vh !important}';
+    }
+    return out;
+  }
+  const st = document.createElement('style'); st.id = 'chats-theme';
+  let last = null;
+  function render() {
+    const c = css(); if (c !== last) { st.textContent = c; last = c; }
+    if (document.head && st.parentNode !== document.head) document.head.appendChild(st);
+  }
+  window.__chatsTheme = function (s, z) {
+    if (s in STYLES) style = s; if (z in SIZES) size = z;
+    try { localStorage.setItem('chats-look', JSON.stringify({ s: style, z: size })); } catch (e) {}
+    render();
+  };
+  const start = () => {
+    render(); let timer = 0;
+    new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(render, 250); }).observe(document.head, { childList: true });
+  };
+  if (document.head) start(); else document.addEventListener('DOMContentLoaded', start);
+})();

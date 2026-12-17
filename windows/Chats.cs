@@ -20,12 +20,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.1.1";
+    public const string Version = "1.2.0";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -120,13 +120,13 @@ namespace Chats {
       core.Settings.AreDevToolsEnabled = false;
       core.Settings.IsGeneralAutofillEnabled = true;
       core.Settings.IsPasswordAutosaveEnabled = true;
-      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js", "panic.js" })
+      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js", "panic.js", "theme.js" })
         await core.AddScriptToExecuteOnDocumentCreatedAsync(App.ResText(js));
       core.WebMessageReceived += OnMessage;
       core.NavigationStarting += OnNavigating;
       core.NewWindowRequested += OnNewWindow;
       core.PermissionRequested += OnPermission;
-      core.NavigationCompleted += (s, e) => { ApplyBlur(); ApplyPanic(); };
+      core.NavigationCompleted += (s, e) => { ApplyBlur(); ApplyPanic(); ApplyLook(); };
       core.DOMContentLoaded += (s, e) => ApplyBlur();
       core.DocumentTitleChanged += (s, e) => UpdateBadge(core.DocumentTitle);
       core.Navigate(ChatHome);
@@ -246,6 +246,30 @@ namespace Chats {
     void ApplyPanic() {
       if (web.CoreWebView2 == null) return;
       try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsPanic && window.__chatsPanic(" + (panic ? "true" : "false") + ")"); } catch { }
+    }
+
+    // ---------- look: style + text size (assets/theme.js) ----------
+    static readonly string[] StyleKeys = { "hyper", "terminal", "mono", "messenger" };
+    static readonly string[] StyleNames = { "Hyper (blue-red gradient)", "Terminal (green)", "Full mono (green)", "Messenger default" };
+    static readonly string[] SizeKeys = { "small", "normal", "large" };
+    static readonly string[] SizeNames = { "Small", "Normal", "Large" };
+    static string Setting(string file, string[] keys, string def) {
+      try { var v = File.ReadAllText(Path.Combine(App.DataDir, file)).Trim(); return Array.IndexOf(keys, v) >= 0 ? v : def; } catch { return def; }
+    }
+    string Look { get { return Setting("style.txt", StyleKeys, "hyper"); } set { File.WriteAllText(Path.Combine(App.DataDir, "style.txt"), value); } }
+    string TextSize { get { return Setting("size.txt", SizeKeys, "normal"); } set { File.WriteAllText(Path.Combine(App.DataDir, "size.txt"), value); } }
+    void ApplyLook() {
+      if (web.CoreWebView2 == null) return;
+      try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsTheme && window.__chatsTheme('" + Look + "','" + TextSize + "')"); } catch { }
+    }
+    ToolStripMenuItem Choice(string title, string[] keys, string[] names, Func<string> get, Action<string> set) {
+      var m = new ToolStripMenuItem(title);
+      for (int i = 0; i < keys.Length; i++) {
+        var key = keys[i]; var it = new ToolStripMenuItem(names[i]) { Checked = get() == key };
+        it.Click += (s, e) => { set(key); foreach (ToolStripMenuItem o in m.DropDownItems) o.Checked = o == s; ApplyLook(); };
+        m.DropDownItems.Add(it);
+      }
+      return m;
     }
 
     // ---------- global hotkeys: Ctrl+Alt+C show/hide, Ctrl+Alt+X panic ----------
@@ -370,6 +394,8 @@ namespace Chats {
         quietMenu.DropDownItems.Add(it);
       }
       menu.Items.Add(quietMenu);
+      menu.Items.Add(Choice("Style", StyleKeys, StyleNames, () => Look, v => Look = v));
+      menu.Items.Add(Choice("Text size", SizeKeys, SizeNames, () => TextSize, v => TextSize = v));
       panicItem.Click += (s, e) => TogglePanic();
       menu.Items.Add(panicItem);
       menu.Items.Add(new ToolStripSeparator());
