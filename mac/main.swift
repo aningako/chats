@@ -96,6 +96,15 @@ let sendJS = """
 })();
 """
 
+// Privacy blur: the app toggles html.chats-blur when the window loses / gets focus
+let blurJS = """
+(function () {
+  const st = document.createElement('style');
+  st.textContent = 'html body{transition:filter .12s ease}html.chats-blur body{filter:blur(18px) brightness(.6) !important}';
+  (document.head || document.documentElement).appendChild(st);
+})();
+"""
+
 let chatOnlyJS = """
 (function () {
   if (!/(^|\\.)facebook\\.com$/.test(location.hostname)) return;
@@ -161,6 +170,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     cfg.userContentController.addUserScript(WKUserScript(source: bridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     cfg.userContentController.addUserScript(WKUserScript(source: darkJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     cfg.userContentController.addUserScript(WKUserScript(source: sendJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    cfg.userContentController.addUserScript(WKUserScript(source: blurJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     cfg.userContentController.add(self, name: "notify")
     cfg.userContentController.add(self, name: "sent")
     cfg.userContentController.add(self, name: "open")
@@ -214,6 +224,24 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if f.width > v.width || f.height > v.height { window.setFrame(perfectFrame(v), display: true); return }
     f.origin.x = max(v.minX, min(f.origin.x, v.maxX - f.width)); f.origin.y = max(v.minY, min(f.origin.y, v.maxY - f.height))
     window.setFrame(f, display: true)
+  }
+
+  // Privacy blur: chats are blurred whenever the main window isn't the focused one
+  var blurOn: Bool {
+    get { UserDefaults.standard.object(forKey: "blur") as? Bool ?? true }
+    set { UserDefaults.standard.set(newValue, forKey: "blur") }
+  }
+  func applyBlur() {
+    let on = blurOn && !(window.isKeyWindow && NSApp.isActive)
+    web.evaluateJavaScript("document.documentElement.classList.toggle('chats-blur', \(on))", completionHandler: nil)
+  }
+  func windowDidBecomeKey(_ n: Notification) { applyBlur() }
+  func windowDidResignKey(_ n: Notification) { applyBlur() }
+  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur() } }
+  @objc func toggleBlur(_ i: NSMenuItem) { blurOn.toggle(); i.state = blurOn ? .on : .off; applyBlur() }
+  func blurItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Blur When Not Focused", action: #selector(toggleBlur(_:)), keyEquivalent: "b")
+    i.keyEquivalentModifierMask = [.command, .shift]; i.state = blurOn ? .on : .off; return i
   }
 
   // ⌘Q only hides (keeps notifications coming); ⌥⌘Q really quits.
@@ -353,7 +381,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size · ⇧⌘B blur when not focused\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: "1.0.0", .version: ""])
@@ -385,7 +413,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem()])
+                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
                    item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
                    item("Close", #selector(NSWindow.performClose(_:)), "w")])
