@@ -201,7 +201,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     window.minSize = NSSize(width: 420, height: 500)
     window.backgroundColor = .black; web.setValue(false, forKey: "drawsBackground")   // no white flash while loading
     window.contentView = HyperFrame(web); window.delegate = self
-    if !window.setFrameUsingName("ChatsMain"), let scr = NSScreen.main {   // first run: perfect size on the main screen
+    if !window.setFrameUsingName("ChatsMain"), let scr = NSScreen.main {   // first run: default size on the main screen
       window.setFrame(perfectFrame(scr.visibleFrame), display: false)
     }
     keepOnScreen()
@@ -223,14 +223,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if !startHidden { NSApp.activate(ignoringOtherApps: true) }
   }
 
-  // "Perfect size": 70% of the screen wide, 90% tall, centred, never bigger than the screen
+  // default window size: 70% of the screen wide, 90% tall, centred, never bigger than the screen
   func perfectFrame(_ v: NSRect) -> NSRect {
     let w = min(v.width, max(900, v.width * 0.7)), h = min(v.height, max(600, v.height * 0.9))
     return NSRect(x: v.midX - w / 2, y: v.midY - h / 2, width: w, height: h)
-  }
-  @objc func perfectSize() {
-    guard let v = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-    window.makeKeyAndOrderFront(nil); window.setFrame(perfectFrame(v), display: true, animate: true)
   }
   func keepOnScreen() {
     guard let v = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
@@ -526,7 +522,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: VERSION, .version: ""])
@@ -561,7 +557,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), previewsItem(), quietItem(), .separator(),
                  choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
                  choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
-    sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
+    sub("Window", [item("Chats", #selector(showMain), "1"),
                    item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
                    item("Close", #selector(NSWindow.performClose(_:)), "w")])
     NSApp.mainMenu = main

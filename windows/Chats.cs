@@ -20,12 +20,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.2";
+    public const string Version = "1.4.3";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -93,7 +93,6 @@ namespace Chats {
       RegisterHotkeys();
       var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
       Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
-      Native.AppendMenu(sm, 0, (IntPtr)SC_FIT, "Perfect size\tCtrl+0");
       Native.AppendMenu(sm, 0, (IntPtr)SC_ABOUT, "About Chats");
       int none = unchecked((int)0xFFFFFFFE), black = 0;      // Win11: drop the grey outline, black caption (Hyper look)
       Native.DwmSetWindowAttribute(Handle, 34, ref none, 4); Native.DwmSetWindowAttribute(Handle, 35, ref black, 4);
@@ -392,7 +391,6 @@ namespace Chats {
       menu.Items.Add(panicItem);
       menu.Items.Add(new ToolStripSeparator());
       menu.Items.Add("Reload", null, (s, e) => { if (web.CoreWebView2 != null) web.CoreWebView2.Reload(); });
-      menu.Items.Add("Perfect size", null, (s, e) => { ShowMain(); FitToScreen(); });
       menu.Items.Add("Check for updates", null, (s, e) => CheckUpdates(true));
       menu.Items.Add("About Chats", null, (s, e) => ShowAbout());
       menu.Items.Add(new ToolStripSeparator());
@@ -426,7 +424,6 @@ namespace Chats {
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
       if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { soundsItem.PerformClick(); return true; }
       if (keyData == (Keys.Control | Keys.Q)) { quitting = true; Close(); return true; }
-      if (keyData == (Keys.Control | Keys.D0) || keyData == (Keys.Control | Keys.NumPad0)) { FitToScreen(); return true; }
       return base.ProcessCmdKey(ref msg, keyData);
     }
 
@@ -440,7 +437,7 @@ namespace Chats {
       base.OnDpiChanged(e); int bw = Math.Max(2, (int)Math.Round(2 * e.DeviceDpiNew / 96f)); Padding = new Padding(bw);
     }
 
-    const int SC_FIT = 0xC001, SC_ABOUT = 0xC002;
+    const int SC_ABOUT = 0xC002;
     protected override void WndProc(ref Message m) {
       if (m.Msg == 0x0312) {                                 // WM_HOTKEY
         if ((int)m.WParam == HK_SHOW) ToggleShow(); else if ((int)m.WParam == HK_PANIC) TogglePanic();
@@ -448,22 +445,17 @@ namespace Chats {
       }
       if (m.Msg == 0x112) {                                  // WM_SYSCOMMAND
         int id = (int)m.WParam;
-        if (id == SC_FIT) { FitToScreen(); return; }
         if (id == SC_ABOUT) { ShowAbout(); return; }
       }
       base.WndProc(ref m);
     }
     public void ShowAbout() { ShowMain(); new AboutForm().ShowDialog(this); }
 
-    // "Perfect size": 70% of the screen wide, 90% tall, centred, never bigger than the screen.
+    // default window size: 70% of the screen wide, 90% tall, centred, never bigger than the screen.
     static Rectangle Perfect(Rectangle wa) {
       int w = Math.Min(wa.Width, Math.Max(900, wa.Width * 70 / 100));
       int h = Math.Min(wa.Height, Math.Max(600, wa.Height * 90 / 100));
       return new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
-    }
-    public void FitToScreen() {
-      if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
-      Bounds = Perfect(Screen.FromControl(this).WorkingArea); SaveBounds();
     }
     // keep a saved window fully on its screen (resolution / scaling / monitor changes)
     void KeepOnScreen() {
@@ -526,7 +518,7 @@ namespace Chats {
       y = Line("A lightweight, dark-only Windows app for your Facebook Messenger chats.", 9.5f, FontStyle.Regular, Color.Gainsboro, y);
       y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
       y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
-      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds\nCtrl+Alt+C show / hide · Ctrl+Alt+X panic (from any app)", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
+      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+Shift+S sounds\nCtrl+Alt+C show / hide · Ctrl+Alt+X panic (from any app)", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
       y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
       var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };
