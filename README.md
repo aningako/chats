@@ -68,7 +68,7 @@ git clone https://github.com/aningako/chats.git
 cd chats/mac && ./build.sh      # builds a universal Chats.app, installs it to ~/Applications
 ```
 
-The icon and sounds are generated from code at build time (`mac/icon.swift`, `tools/gen-sounds.py`), with no third-party assets.
+The icon and sounds are generated from code at build time (`icon.swift`, `gen-sounds.swift`), with no third-party assets.
 
 ## Privacy
 
