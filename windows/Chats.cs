@@ -345,7 +345,39 @@ namespace Chats {
     protected override void OnActivated(EventArgs e) { base.OnActivated(e); focused = true; ApplyBlur(); }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); focused = false; ApplyBlur(); }
 
-    void Play(SoundPlayer p) { if (SoundsOn) try { p.Play(); } catch { } }
+    void Play(SoundPlayer p) {
+      if (!SoundsOn) return;
+      var f = CustomSound(p == sndSend ? "send" : "receive");
+      try {
+        if (f == null) p.Play();
+        else if (f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) new SoundPlayer(f).Play();
+        else {                                                 // mp3: SoundPlayer only does wav, MCI does both
+          string a = p == sndSend ? "chats_send" : "chats_receive";
+          Native.mciSendString("close " + a, null, 0, IntPtr.Zero);
+          if (Native.mciSendString("open \"" + f + "\" type mpegvideo alias " + a, null, 0, IntPtr.Zero) != 0) throw new Exception("mci");
+          Native.mciSendString("play " + a, null, 0, IntPtr.Zero);
+        }
+      } catch { try { p.Play(); } catch { } }                 // bad custom file: fall back to the built-in sound
+    }
+
+    // ---------- custom sounds: your own receive / send (.wav or .mp3) in %LOCALAPPDATA%\Chats\sounds ----------
+    static string SoundsDir { get { return Path.Combine(App.DataDir, "sounds"); } }
+    static string CustomSound(string name) {
+      foreach (var ext in new[] { ".wav", ".mp3" }) { var f = Path.Combine(SoundsDir, name + ext); if (File.Exists(f)) return f; }
+      return null;
+    }
+    static void OpenSoundsFolder() {
+      Directory.CreateDirectory(SoundsDir);
+      var readme = Path.Combine(SoundsDir, "README.txt");
+      if (!File.Exists(readme)) File.WriteAllText(readme,
+        "Your own Chats sounds\r\n\r\n" +
+        "Put files here named:\r\n" +
+        "  receive.wav  (or receive.mp3)  - new message\r\n" +
+        "  send.wav     (or send.mp3)     - when you send a message\r\n\r\n" +
+        "They're used right away, no restart. Delete a file to get the built-in sound back.\r\n" +
+        "Keep them short (a second or two).\r\n");
+      Process.Start("explorer.exe", "\"" + SoundsDir + "\"");
+    }
 
     // ---------- unread badge from the page title, e.g. "(3) Messenger" ----------
     void UpdateBadge(string title) {
@@ -385,6 +417,7 @@ namespace Chats {
       soundsItem.Checked = SoundsOn;
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
+      menu.Items.Add("Open sounds folder (your own sounds)…", null, (s, e) => OpenSoundsFolder());
       var prevItem = new ToolStripMenuItem("Show message text in notifications") { Checked = ShowPreviews };
       prevItem.Click += (s, e) => { ShowPreviews = !ShowPreviews; prevItem.Checked = ShowPreviews; };
       menu.Items.Add(prevItem);
@@ -556,6 +589,7 @@ namespace Chats {
   }
 
   static class Native {
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] public static extern int mciSendString(string cmd, System.Text.StringBuilder ret, int len, IntPtr cb);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct NOTIFYICONDATA {
       public int cbSize; public IntPtr hWnd; public int uID; public int uFlags; public int uCallbackMessage; public IntPtr hIcon;

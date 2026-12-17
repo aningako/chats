@@ -157,7 +157,41 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     get { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "sounds") }
   }
-  func play(_ s: NSSound?) { guard soundsOn, let s = s else { return }; s.stop(); s.play() }
+  func play(_ s: NSSound?) {
+    guard soundsOn else { return }
+    let name = s === sndSend ? "send" : "receive"
+    if let c = customSound(name) { customPlaying[name]?.stop(); customPlaying[name] = c; c.play(); return }   // yours wins
+    guard let s = s else { return }; s.stop(); s.play()
+  }
+
+  // ---------- custom sounds: your own receive / send in ~/Library/Application Support/Chats/sounds ----------
+  var customPlaying: [String: NSSound] = [:]              // keep a playing custom sound alive
+  var soundsDir: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Chats/sounds") }
+  func customSound(_ name: String) -> NSSound? {
+    for ext in ["wav", "mp3", "m4a", "aiff", "caf"] {
+      let u = soundsDir.appendingPathComponent("\(name).\(ext)")
+      if FileManager.default.fileExists(atPath: u.path), let s = NSSound(contentsOf: u, byReference: false) { return s }
+    }
+    return nil
+  }
+  @objc func openSoundsFolder() {
+    try? FileManager.default.createDirectory(at: soundsDir, withIntermediateDirectories: true)
+    let readme = soundsDir.appendingPathComponent("README.txt")
+    if !FileManager.default.fileExists(atPath: readme.path) {
+      try? """
+      Your own Chats sounds
+
+      Put files here named:
+        receive.wav (or .mp3 / .m4a / .aiff)  - new message
+        send.wav    (or .mp3 / .m4a / .aiff)  - when you send a message
+
+      They're used right away, no restart. Delete a file to get the built-in sound back.
+      Keep them short (a second or two).
+
+      """.write(to: readme, atomically: true, encoding: .utf8)
+    }
+    NSWorkspace.shared.open(soundsDir)
+  }
   // Incoming: chime (debounced so a notification + the unread bump don't double up), bounce the Dock if in background
   func received() {
     if muted { return }
@@ -446,7 +480,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     let c = UNMutableNotificationContent()
     c.title = d["title"] as? String ?? "New message"; c.body = showPreviews ? (d["body"] as? String ?? "") : "New message"
-    c.sound = soundsOn && !chimeAlreadyPlayed ? UNNotificationSound(named: UNNotificationSoundName("receive.wav")) : nil
+    let custom = customSound("receive") != nil                     // banners can't play your file: play it ourselves
+    if custom && soundsOn && !chimeAlreadyPlayed { play(sndReceive) }
+    c.sound = soundsOn && !chimeAlreadyPlayed && !custom ? UNNotificationSound(named: UNNotificationSoundName("receive.wav")) : nil
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
   }
   func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
@@ -573,7 +609,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), previewsItem(), quietItem(), .separator(),
+                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), item("Open Sounds Folder (your own sounds)…", #selector(openSoundsFolder), ""), previewsItem(), quietItem(), .separator(),
                  choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
                  choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"),
