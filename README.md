@@ -26,18 +26,18 @@ Get the latest version from **[Releases](../../releases/latest)**.
 
 ### macOS (12 Monterey or newer, Intel and Apple Silicon)
 
-1. Download `Chats-mac-v1.4.1.zip` and unzip it.
+1. Download `Chats-mac-v1.4.2.zip` and unzip it.
 2. Drag **Chats.app** into your **Applications** folder.
 3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
    If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
 
 ### Windows (10 or 11, 64-bit)
 
-1. Download `Chats-windows-setup-v1.4.1.exe` and run it. It installs just for you, so no admin rights are needed.
+1. Download `Chats-windows-setup-v1.4.2.exe` and run it. It installs just for you, so no admin rights are needed.
 2. The installer isn't code-signed. If SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 3. Tick **Start Chats when Windows starts** in the installer if you want it waiting in the tray after every boot.
 
-Prefer no installer? Unzip `Chats-windows-portable-v1.4.1.zip` anywhere and run `Chats.exe`.
+Prefer no installer? Unzip `Chats-windows-portable-v1.4.2.zip` anywhere and run `Chats.exe`.
 
 Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. On Windows, the close button sends Chats to the tray (next to the clock) so notifications keep coming. Right-click the tray icon to quit.
 
@@ -52,7 +52,7 @@ Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already 
 - 🟩 **Panic mode**: **Ctrl+Alt+X** / **⌃⌥X** covers your chats with Matrix rain and mutes everything. Press it again to come back.
 - 🌙 **Quiet hours**: no pop-ups or sounds at night, during work hours, or until you turn it off. The unread badge still counts.
 - ⬆️ **Update check**: once a day Chats looks for a new release and lets you know
-- 🎨 **Its own look**: Inter for messages, JetBrains Mono for names and times, and your bubbles in a blue→red gradient that flows down the screen. Switch to **Terminal** (green), **Full mono**, **Console** or **Messenger default** under **Style**, and pick **Small / Normal / Large** text.
+- 🎨 **Its own look**: Inter for messages, JetBrains Mono for names and times, and your bubbles in a blue→red gradient that flows down the screen. Switch to **Full mono** (green), **Console** or **Messenger default** under **Style**, and pick **Small / Normal / Large** text.
 - 🖥️ **Console style**: chat like you're in a terminal session. No bubbles: your lines start with a green `>`, theirs with `<`, the date separators look like `── Wed 7:53 AM ──`, the message box is a bare `me@chats:~$` prompt (its buttons slide in when you hover it), and faint CRT scanlines run over the chat.
 - 🎯 **Focus**: open a chat and the chat list shrinks to a strip of profile pictures, so the conversation gets the whole window. Hover the strip to slide the full list out. Always on, in every style.
 - 🫣 **Privacy blur**: chats blur when the window isn't focused, so no one reads over your shoulder, in every style

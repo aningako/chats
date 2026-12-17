@@ -1,5 +1,5 @@
 // Chats look: fonts, colours, flowing gradient bubbles and text size on top of Messenger.
-// The app calls window.__chatsTheme(style, size). Styles: hyper | terminal | mono | console | messenger. Sizes: small | normal | large.
+// The app calls window.__chatsTheme(style, size). Styles: hyper | mono | console | messenger. Sizes: small | normal | large.
 // Fonts: Inter and JetBrains Mono (SIL Open Font License 1.1, see assets/fonts). Created by aning with the help of Claude.
 (function () {
   if (window.__chatsTheme) return;
@@ -12,7 +12,6 @@
   const LINK_VARS = ['--blue-link', '--toast-text-link', '--primary-deemphasized-button-text', '--primary-deemphasized-button-icon'];
   const STYLES = {
     hyper:    { accent: '#2F6BFF', link: '#7FA2FF', soft: '47,107,255', hot: '#FF2E4D', bubble: '#2F6BFF', grad: 'linear-gradient(170deg,#2F6BFF 15%,#FF2E4D 90%)', font: 'mix' },
-    terminal: { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mix' },
     mono:     { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mono' },
     console:  { accent: '#00FF66', link: '#4EE08A', soft: '0,255,102',  hot: '#00FF66', bubble: 'transparent', grad: null, font: 'mono', console: true },
     messenger: null
