@@ -1,0 +1,68 @@
+<p align="center"><img src="assets/icon-1024.png" width="128" alt="Chats icon"></p>
+
+<h1 align="center">Chats</h1>
+<p align="center">A lightweight, dark-only desktop app for your Facebook Messenger chats.<br>
+<b>macOS</b> · <b>Windows</b> (coming soon)</p>
+
+---
+
+The official Messenger desktop app is gone, and a Messenger tab in Chrome eats memory. **Chats** is a small native window around Messenger's own website, using the web engine your OS already has (WebKit on macOS, WebView2 on Windows). There's no bundled browser, so it starts fast and stays light: around **150–400 MB**, about half of a Chrome tab.
+
+## Features
+
+- 🌑 **Dark mode only**: dark window, dark chats, even a dark login page
+- 💬 **Chats only**: no feed, Reels or Marketplace. Other Facebook links open in your browser.
+- 🔔 **Native notifications** when a message arrives and the window isn't in front
+- 🔊 **Sound effects**: a soft chime when you receive, a quick blip and a green glow when you send (toggle with ⇧⌘S)
+- 🔴 **Unread badge** on the Dock icon
+- 🔒 **Stays logged in**. You sign in on Facebook's own page, and the app never sees your password.
+- 📎 Photos, files, downloads, voice and video calls
+- 🫥 Close the window and it keeps running for notifications. ⌘Q to quit.
+
+## Download
+
+Get the latest version from **[Releases](../../releases/latest)**.
+
+### macOS (12 Monterey or newer, Intel and Apple Silicon)
+
+1. Download `Chats-mac-v1.0.0.zip` and unzip it.
+2. Drag **Chats.app** into your **Applications** folder.
+3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
+   If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
+
+### Windows
+
+Coming soon in the same release.
+
+## Tips
+
+- **Hide your online status:** in Chats, click **⋯** next to "Chats" → **Preferences** → turn off **Active Status**.
+- **Double sound on new messages?** Turn off **Message sounds** in Messenger's settings and keep the app's chime.
+- **Shortcuts (macOS):** ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
+
+## Build from source
+
+**macOS:** needs Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/aningako/chats.git
+cd chats/mac && ./build.sh      # builds a universal Chats.app, installs it to ~/Applications
+```
+
+The icon and sounds are generated from code at build time (`icon.swift`, `gen-sounds.swift`), with no third-party assets.
+
+## Privacy
+
+Chats has no servers, analytics or tracking. It talks only to Facebook and Messenger, exactly like your browser does. Your login is stored by the system web engine on your own machine.
+
+## Disclaimer
+
+Chats is an unofficial app. It is **not affiliated with, endorsed by or sponsored by Meta Platforms, Inc.** Facebook and Messenger are trademarks of Meta Platforms, Inc.
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+<p align="center">Created by aning with the help of Claude</p>

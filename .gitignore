@@ -1,0 +1,7 @@
+build/
+mac/build/
+windows/build/
+windows/packages/
+*.wav
+!assets/*.wav
+.DS_Store
