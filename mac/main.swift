@@ -369,7 +369,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func powerOff() {
     hiding = true; crtOff = true; hideGen += 1; let gen = hideGen
     crt("off")
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.52) {
       guard self.hiding, gen == self.hideGen else { return }
       self.hiding = false; self.window.orderOut(nil); NSApp.hide(nil)
     }
