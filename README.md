@@ -17,7 +17,8 @@ The official Messenger desktop app is gone, and a Messenger tab in Chrome eats m
 - 🔴 **Unread badge** on the Dock icon
 - 🔒 **Stays logged in**. You sign in on Facebook's own page, and the app never sees your password.
 - 📎 Photos, files, downloads, voice and video calls
-- 🫥 Close the window and it keeps running for notifications. ⌘Q to quit.
+- 🫥 **Never misses a message**: ⌘Q and the close button keep it running in the background. **⌥⌘Q** quits completely.
+- 🚀 **Opens at login**, hidden in the background. Turn it off under **Chats → Open at Login**.
 
 ## Download
 
@@ -38,7 +39,7 @@ Coming soon in the same release.
 
 - **Hide your online status:** in Chats, click **⋯** next to "Chats" → **Preferences** → turn off **Active Status**.
 - **Double sound on new messages?** Turn off **Message sounds** in Messenger's settings and keep the app's chime.
-- **Shortcuts (macOS):** ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
+- **Shortcuts (macOS):** ⌘Q close (keeps notifications) · ⌥⌘Q quit completely · ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
 
 ## Build from source
 

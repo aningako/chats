@@ -180,13 +180,36 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
       window.setFrame(NSRect(x: v.midX - 550, y: v.midY - 380, width: 1100, height: 760), display: false)
     }
     window.setFrameAutosaveName("ChatsMain")
-    window.makeKeyAndOrderFront(nil)
+    let startHidden = CommandLine.arguments.contains("--hidden")   // started at login: stay in the background
+    if !startHidden { window.makeKeyAndOrderFront(nil) }
+    if UserDefaults.standard.object(forKey: "openAtLogin") == nil { setOpenAtLogin(true) }   // on by default, so messages are never missed
 
     titleObs = web.observe(\.title, options: [.new]) { [weak self] w, _ in self?.updateBadge(w.title ?? "") }
     UNUserNotificationCenter.current().delegate = self
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     web.load(URLRequest(url: HOME))
-    NSApp.activate(ignoringOtherApps: true)
+    if !startHidden { NSApp.activate(ignoringOtherApps: true) }
+  }
+
+  // ⌘Q only hides (keeps notifications coming); ⌥⌘Q really quits.
+  @objc func softQuit() { window.orderOut(nil); NSApp.hide(nil) }
+
+  // Open at Login = a per-user LaunchAgent that starts the app hidden.
+  var agentURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/com.aning.chats.plist") }
+  func setOpenAtLogin(_ on: Bool) {
+    UserDefaults.standard.set(on, forKey: "openAtLogin")
+    if on {
+      let plist: [String: Any] = ["Label": "com.aning.chats", "RunAtLoad": true, "LimitLoadToSessionType": "Aqua",
+                                  "ProgramArguments": ["/usr/bin/open", "-g", "-j", "-a", Bundle.main.bundlePath, "--args", "--hidden"]]
+      try? FileManager.default.createDirectory(at: agentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      (plist as NSDictionary).write(to: agentURL, atomically: true)
+    } else {
+      try? FileManager.default.removeItem(at: agentURL)
+    }
+  }
+  @objc func toggleOpenAtLogin(_ i: NSMenuItem) {
+    let on = !(UserDefaults.standard.object(forKey: "openAtLogin") as? Bool ?? false)
+    setOpenAtLogin(on); i.state = on ? .on : .off
   }
 
   // Closing the window only hides it, so notifications keep coming. Dock click brings it back.
@@ -295,11 +318,16 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("Close the window to keep it running · ⌘Q to quit\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: "1.0.0", .version: ""])
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  func loginItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin(_:)), keyEquivalent: "")
+    i.state = (UserDefaults.standard.object(forKey: "openAtLogin") as? Bool ?? true) ? .on : .off; return i
   }
 
   func soundsItem() -> NSMenuItem {
@@ -315,7 +343,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     }
     sub("Chats", [item("About Chats", #selector(showAbout), ""), .separator(), item("Hide Chats", #selector(NSApplication.hide(_:)), "h"),
                   item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-                  .separator(), item("Quit Chats", #selector(NSApplication.terminate(_:)), "q")])
+                  .separator(), loginItem(), .separator(),
+                  item("Close Chats (keeps notifications)", #selector(softQuit), "q"),
+                  item("Quit Chats Completely", #selector(NSApplication.terminate(_:)), "q", [.command, .option])])
     sub("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
