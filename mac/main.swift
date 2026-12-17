@@ -657,6 +657,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
     add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n" + hotkeyLine() + "\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
+    txt.append(NSAttributedString(string: "\n☕ Enjoying Chats? Buy me a coffee on Ko-fi", attributes: [
+      .font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://ko-fi.com/aningako")!, .paragraphStyle: body]))
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: VERSION, .version: ""])
     NSApp.activate(ignoringOtherApps: true)

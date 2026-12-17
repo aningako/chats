@@ -26,6 +26,7 @@ using Microsoft.Web.WebView2.WinForms;
 namespace Chats {
   static class App {
     public const string Version = "1.4.4";
+    public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -665,6 +666,11 @@ namespace Chats {
       y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
       y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+Shift+S sounds\n" + HotkeyLine(), 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
+      var kofi = new LinkLabel { Text = "☕ Enjoying Chats? Buy me a coffee on Ko-fi", Font = new Font("Segoe UI", 9f), AutoSize = false,
+        TextAlign = ContentAlignment.TopCenter, Width = P(400), Height = P(22), Left = P(10), Top = y + P(4),
+        LinkColor = Color.FromArgb(255, 94, 91), ActiveLinkColor = Color.White, VisitedLinkColor = Color.FromArgb(255, 94, 91), LinkBehavior = LinkBehavior.HoverUnderline };
+      kofi.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo(App.KofiUrl) { UseShellExecute = true }); } catch { } };
+      Controls.Add(kofi); y = kofi.Bottom;
       y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
       var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };
       ClientSize = new Size(P(420), ok.Bottom + P(12));
