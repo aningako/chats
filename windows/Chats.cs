@@ -90,6 +90,7 @@ namespace Chats {
 
     protected override void OnHandleCreated(EventArgs e) {
       base.OnHandleCreated(e);
+      hideTimer.Tick += (s, e2) => { hideTimer.Stop(); if (hiding) { hiding = false; Hide(); } };
       RegisterHotkeys();
       var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
       Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
@@ -239,7 +240,8 @@ namespace Chats {
 
     // ---------- panic mode: Matrix rain over the chats, everything muted ----------
     bool panic;
-    readonly ToolStripMenuItem panicItem = new ToolStripMenuItem("Panic mode (Ctrl+Alt+X)");
+    readonly ToolStripMenuItem panicItem = new ToolStripMenuItem("Panic mode");
+    readonly ToolStripMenuItem openItem = new ToolStripMenuItem("Open Chats");
     void TogglePanic() { panic = !panic; panicItem.Checked = panic; ApplyPanic(); }
     void ApplyPanic() {
       if (web.CoreWebView2 == null) return;
@@ -270,12 +272,39 @@ namespace Chats {
       return m;
     }
 
-    // ---------- global hotkeys: Ctrl+Alt+C show/hide, Ctrl+Alt+X panic ----------
-    const int HK_SHOW = 1, HK_PANIC = 2;
+    // ---------- global hotkeys: show/hide + panic. None by default: you pick them in tray > Shortcuts… ----------
+    public const int HK_SHOW = 1, HK_PANIC = 2;
+    static string HotkeyFile(int id) { return Path.Combine(App.DataDir, id == HK_SHOW ? "hotkey-show.txt" : "hotkey-panic.txt"); }
+    public static string GetHotkey(int id) { try { return File.ReadAllText(HotkeyFile(id)).Trim(); } catch { return ""; } }
+    static void SetHotkey(int id, string v) { if (string.IsNullOrEmpty(v)) File.Delete(HotkeyFile(id)); else File.WriteAllText(HotkeyFile(id), v); }
+    public static string HotkeyHint(int id) { var k = GetHotkey(id); return k == "" ? "" : " (" + k + ")"; }
+    // "Ctrl+Alt+C" -> RegisterHotKey mods + virtual key. Needs Ctrl, Alt or Win (Shift alone would eat normal typing).
+    public static bool ParseHotkey(string s, out int mods, out int vk) {
+      mods = 0; vk = 0;
+      if (string.IsNullOrEmpty(s)) return false;
+      foreach (var raw in s.Split('+')) {
+        var p = raw.Trim();
+        if (p == "Ctrl") mods |= 2; else if (p == "Alt") mods |= 1; else if (p == "Shift") mods |= 4; else if (p == "Win") mods |= 8;
+        else { Keys k; if (!Enum.TryParse(p, out k)) return false; vk = (int)k; }
+      }
+      return vk != 0 && (mods & 11) != 0;
+    }
     void RegisterHotkeys() {
-      hideTimer.Tick += (s, e) => { hideTimer.Stop(); if (hiding) { hiding = false; Hide(); } };
-      Native.RegisterHotKey(Handle, HK_SHOW, 0x0001 | 0x0002 | 0x4000, (int)Keys.C);    // MOD_ALT | MOD_CONTROL | MOD_NOREPEAT
-      Native.RegisterHotKey(Handle, HK_PANIC, 0x0001 | 0x0002 | 0x4000, (int)Keys.X);
+      Native.UnregisterHotKey(Handle, HK_SHOW); Native.UnregisterHotKey(Handle, HK_PANIC);
+      string taken = "";
+      foreach (var id in new[] { HK_SHOW, HK_PANIC }) {
+        int mods, vk; var k = GetHotkey(id);
+        if (ParseHotkey(k, out mods, out vk) && !Native.RegisterHotKey(Handle, id, mods | 0x4000, vk)) taken += (taken == "" ? "" : ", ") + k;   // | MOD_NOREPEAT
+      }
+      openItem.Text = "Open Chats" + HotkeyHint(HK_SHOW);
+      panicItem.Text = "Panic mode" + HotkeyHint(HK_PANIC);
+      if (taken != "") Balloon(5000, "Shortcut already in use", taken + " is used by another app. Pick another one in Shortcuts…", ToolTipIcon.Warning);
+    }
+    void ShowShortcuts() {
+      Native.UnregisterHotKey(Handle, HK_SHOW); Native.UnregisterHotKey(Handle, HK_PANIC);   // so the old keys can be pressed into the boxes
+      using (var f = new ShortcutsForm(GetHotkey(HK_SHOW), GetHotkey(HK_PANIC)))
+        if (f.ShowDialog() == DialogResult.OK) { SetHotkey(HK_SHOW, f.ShowKey); SetHotkey(HK_PANIC, f.PanicKey); }
+      RegisterHotkeys();
     }
     void ToggleShow() {
       if (hiding) { hiding = false; hideTimer.Stop(); ShowMain(); return; }   // pressed again mid power-off: turn it back on
@@ -413,7 +442,8 @@ namespace Chats {
     // ---------- tray, window ----------
     void BuildTray() {
       var menu = new ContextMenuStrip();
-      menu.Items.Add("Open Chats (Ctrl+Alt+C)", null, (s, e) => ShowMain());
+      openItem.Click += (s, e) => ShowMain();
+      menu.Items.Add(openItem);
       soundsItem.Checked = SoundsOn;
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
@@ -432,6 +462,7 @@ namespace Chats {
       menu.Items.Add(Choice("Text size", SizeKeys, SizeNames, () => TextSize, v => TextSize = v));
       panicItem.Click += (s, e) => TogglePanic();
       menu.Items.Add(panicItem);
+      menu.Items.Add("Shortcuts (show / hide, panic)…", null, (s, e) => ShowShortcuts());
       menu.Items.Add(new ToolStripSeparator());
       menu.Items.Add("Reload", null, (s, e) => { if (web.CoreWebView2 != null) web.CoreWebView2.Reload(); });
       menu.Items.Add("Check for updates", null, (s, e) => CheckUpdates(true));
@@ -547,6 +578,73 @@ namespace Chats {
     protected override void OnFormClosed(FormClosedEventArgs e) { web.Dispose(); base.OnFormClosed(e); }   // hang up
   }
 
+  // Pick your own global shortcuts: click a box, press the keys. Backspace / Clear removes one.
+  class ShortcutsForm : Form {
+    public string ShowKey { get { return boxShow.Tag as string ?? ""; } }
+    public string PanicKey { get { return boxPanic.Tag as string ?? ""; } }
+    readonly TextBox boxShow, boxPanic;
+    readonly Label hint;
+    float S = 1f;
+    int P(float v) { return (int)Math.Round(v * S); }
+    public ShortcutsForm(string show, string panic) {
+      Text = "Chats shortcuts"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
+      StartPosition = FormStartPosition.CenterScreen; TopMost = true; ShowInTaskbar = false; KeyPreview = false;
+      using (var g0 = CreateGraphics()) S = g0.DpiX / 96f;
+      BackColor = Color.FromArgb(18, 20, 24); ForeColor = Color.Gainsboro; Icon = App.AppIcon(); Font = new Font("Segoe UI", 9.5f);
+      var intro = new Label { Text = "Global shortcuts work from any app. Click a box and press the keys you want\n(use Ctrl, Alt or Win with a key, e.g. Ctrl+Alt+K). Backspace clears it.",
+        Location = new Point(P(16), P(14)), Size = new Size(P(440), P(40)), ForeColor = Color.Gray };
+      Controls.Add(intro);
+      boxShow = Row("Show / hide Chats", show, P(64));
+      boxPanic = Row("Panic mode", panic, P(104));
+      hint = new Label { Location = new Point(P(16), P(140)), Size = new Size(P(440), P(20)), ForeColor = Color.FromArgb(255, 120, 120) };
+      Controls.Add(hint);
+      var ok = Btn("Save", P(270), DialogResult.OK); var cancel = Btn("Cancel", P(368), DialogResult.Cancel);
+      ok.FlatAppearance.BorderColor = Color.FromArgb(0, 200, 90);
+      ok.Click += (s, e) => {
+        if (ShowKey != "" && ShowKey == PanicKey) { hint.Text = "Show / hide and panic can't use the same keys."; DialogResult = DialogResult.None; }
+      };
+      AcceptButton = null; CancelButton = cancel;
+      ClientSize = new Size(P(472), ok.Bottom + P(14));
+    }
+    Button Btn(string t, int x, DialogResult r) {
+      var b = new Button { Text = t, DialogResult = r, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52),
+        Size = new Size(P(88), P(30)), Location = new Point(x, P(168)) };
+      Controls.Add(b); return b;
+    }
+    TextBox Row(string label, string val, int y) {
+      Controls.Add(new Label { Text = label, Location = new Point(P(16), y + P(4)), Size = new Size(P(150), P(24)) });
+      var box = new TextBox { Location = new Point(P(170), y), Size = new Size(P(200), P(26)), ReadOnly = true, ShortcutsEnabled = false,
+        BackColor = Color.FromArgb(32, 35, 42), ForeColor = Color.FromArgb(0, 255, 102), Tag = val, Text = val == "" ? "Not set" : val, Cursor = Cursors.Hand };
+      box.KeyDown += (s, e) => Record(box, e);
+      box.GotFocus += (s, e) => { if ((box.Tag as string ?? "") == "") box.Text = "Press keys…"; };
+      box.LostFocus += (s, e) => { var v = box.Tag as string ?? ""; box.Text = v == "" ? "Not set" : v; };
+      Controls.Add(box);
+      var clear = new Button { Text = "Clear", FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(40, 44, 52),
+        Location = new Point(P(380), y - P(1)), Size = new Size(P(76), P(28)), TabStop = false };
+      clear.Click += (s, e) => { box.Tag = ""; box.Text = "Not set"; hint.Text = ""; };
+      Controls.Add(clear);
+      return box;
+    }
+    void Record(TextBox box, KeyEventArgs e) {
+      e.SuppressKeyPress = true; e.Handled = true;
+      var k = e.KeyCode;
+      if (k == Keys.Back || k == Keys.Delete) { box.Tag = ""; box.Text = "Press keys…"; return; }
+      if (k == Keys.Tab || k == Keys.Escape) return;
+      bool win = Native.GetKeyState(0x5B) < 0 || Native.GetKeyState(0x5C) < 0;
+      string mods = (e.Control ? "Ctrl+" : "") + (e.Alt ? "Alt+" : "") + (e.Shift ? "Shift+" : "") + (win ? "Win+" : "");
+      if (k == Keys.ControlKey || k == Keys.Menu || k == Keys.ShiftKey || k == Keys.LWin || k == Keys.RWin) { box.Text = mods + "…"; return; }
+      if (!e.Control && !e.Alt && !win) { hint.Text = "Add Ctrl, Alt or Win, so normal typing doesn't trigger it."; return; }
+      var v = mods + k.ToString(); int m, vk;
+      if (!MainForm.ParseHotkey(v, out m, out vk)) { hint.Text = "That key can't be used."; return; }
+      box.Tag = v; box.Text = v; hint.Text = "";
+    }
+    protected override bool ProcessDialogKey(Keys keyData) {      // let Alt+letter and Enter reach the box instead of the dialog
+      if (ActiveControl is TextBox && keyData != Keys.Tab && keyData != (Keys.Shift | Keys.Tab) && keyData != Keys.Escape) return false;
+      return base.ProcessDialogKey(keyData);
+    }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int on = 1; Native.DwmSetWindowAttribute(Handle, 20, ref on, 4); }
+  }
+
   class AboutForm : Form {
     public AboutForm() {
       Text = "About Chats"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
@@ -562,7 +660,7 @@ namespace Chats {
       y = Line("A lightweight, dark-only Windows app for your Facebook Messenger chats.", 9.5f, FontStyle.Regular, Color.Gainsboro, y);
       y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
       y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
-      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+Shift+S sounds\nCtrl+Alt+C show / hide · Ctrl+Alt+X panic (from any app)", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
+      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+Shift+S sounds\n" + HotkeyLine(), 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
       y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
       var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };
@@ -571,6 +669,11 @@ namespace Chats {
       Controls.Add(ok); AcceptButton = ok;
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int on = 1; Native.DwmSetWindowAttribute(Handle, 20, ref on, 4); }
+    static string HotkeyLine() {
+      string a = MainForm.GetHotkey(MainForm.HK_SHOW), b = MainForm.GetHotkey(MainForm.HK_PANIC);
+      if (a == "" && b == "") return "Set show / hide and panic shortcuts in the tray menu > Shortcuts…";
+      return (a == "" ? "" : a + " show / hide") + (a != "" && b != "" ? " · " : "") + (b == "" ? "" : b + " panic") + " (from any app)";
+    }
     float S = 1f;
     int P(float v) { return (int)Math.Round(v * S); }
     int Line(string text, float size, FontStyle style, Color c, int y) {
@@ -606,6 +709,8 @@ namespace Chats {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, int mods, int vk);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
     [DllImport("user32.dll")] public static extern IntPtr GetSystemMenu(IntPtr hWnd, bool revert);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool AppendMenu(IntPtr hMenu, int flags, IntPtr id, string text);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

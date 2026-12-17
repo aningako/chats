@@ -49,8 +49,8 @@ Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already 
 - **Shortcuts (macOS):** ⌘Q close (keeps notifications) · ⌥⌘Q quit completely · ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
 - **Shortcuts (Windows):** close button = hide to tray (keeps notifications) · Ctrl+Q quit completely · Ctrl+Shift+S sounds on/off
 - 🙈 **Private notifications**: pop-ups show who messaged you, not what they said (turn message text on in the menu if you want it)
-- ⌨️ **Global hotkeys**: **Ctrl+Alt+C** / **⌃⌥C** shows or hides Chats from any app, with a decrypt effect: your chats scramble into green code and power off like an old CRT, then decrypt back when you bring it up
-- 🟩 **Panic mode**: **Ctrl+Alt+X** / **⌃⌥X** covers your chats with Matrix rain and mutes everything. Press it again to come back.
+- ⌨️ **Global hotkeys**: pick your own keys in **Shortcuts…** (Windows: tray menu · Mac: Chats menu) to show or hide Chats from any app, with a decrypt effect: your chats scramble into green code and power off like an old CRT, then decrypt back when you bring it up. No shortcut is set until you choose one.
+- 🟩 **Panic mode**: covers your chats with Matrix rain and mutes everything. Turn it on from the menu or with your own panic shortcut (set it in **Shortcuts…**), and the same way again to come back.
 - 🌙 **Quiet hours**: no pop-ups or sounds at night, during work hours, or until you turn it off. The unread badge still counts.
 - ⬆️ **Update check**: once a day Chats looks for a new release and lets you know
 - 🎨 **Its own look**: Inter for messages, JetBrains Mono for names and times, and your bubbles in a blue→red gradient that flows down the screen. Switch to **Full mono** (green), **Console** or **Messenger default** under **Style**, and pick **Small / Normal / Large** text.

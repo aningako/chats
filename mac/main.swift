@@ -337,8 +337,31 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     quiet = Delegate.quietKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }
   }
 
-  // ---------- global hotkeys: ⌃⌥C show / hide, ⌃⌥X panic (Carbon, no extra permission needed) ----------
+  // ---------- global hotkeys: show / hide + panic (Carbon, no extra permission needed) ----------
+  // None by default: you pick them in Chats > Shortcuts…  Stored as ["code": keyCode, "mods": Carbon mods, "label": "⌃⌥C"].
   var hotKeyRefs: [EventHotKeyRef?] = []
+  static let hotkeyNames = [UInt32(1): "hotkey.show", UInt32(2): "hotkey.panic"]
+  func hotkey(_ id: UInt32) -> (code: UInt32, mods: UInt32, label: String)? {
+    guard let d = UserDefaults.standard.dictionary(forKey: Delegate.hotkeyNames[id]!),
+          let c = d["code"] as? Int, let m = d["mods"] as? Int, let l = d["label"] as? String else { return nil }
+    return (UInt32(c), UInt32(m), l)
+  }
+  func hotkeyHint(_ id: UInt32) -> String { hotkey(id).map { " (\($0.label))" } ?? "" }
+  func registerHotkeys() {
+    hotKeyRefs.forEach { if let r = $0 { UnregisterEventHotKey(r) } }; hotKeyRefs = []
+    var taken: [String] = []
+    for id in [UInt32(1), UInt32(2)] {
+      guard let k = hotkey(id) else { continue }
+      var ref: EventHotKeyRef?
+      let err = RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: OSType(0x43485453), id: id), GetApplicationEventTarget(), 0, &ref)
+      if err == noErr { hotKeyRefs.append(ref) } else { taken.append(k.label) }
+    }
+    panicMenuItem?.title = "Panic Mode" + hotkeyHint(2)
+    if !taken.isEmpty {
+      let a = NSAlert(); a.messageText = "Shortcut already in use"
+      a.informativeText = taken.joined(separator: ", ") + " is used by another app. Pick another one in Chats > Shortcuts…"; a.runModal()
+    }
+  }
   func setupHotkeys() {
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
     InstallEventHandler(GetApplicationEventTarget(), { _, ev, _ in
@@ -349,12 +372,67 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
       DispatchQueue.main.async { (NSApp.delegate as? Delegate)?.hotKey(id) }
       return noErr
     }, 1, &spec, nil, nil)
-    for (id, key) in [(UInt32(1), kVK_ANSI_C), (UInt32(2), kVK_ANSI_X)] {
-      var ref: EventHotKeyRef?
-      RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x43485453), id: id),
-                          GetApplicationEventTarget(), 0, &ref)
-      hotKeyRefs.append(ref)
+    registerHotkeys()
+  }
+
+  // Shortcuts window: click a button, press the keys (needs ⌃, ⌥ or ⌘). ⌫ clears, Esc cancels.
+  var shortcutsPanel: NSPanel?
+  var recordButtons: [UInt32: NSButton] = [:]
+  var recordMonitor: Any?
+  var shortcutsHint: NSTextField?
+  func buttonTitle(_ id: UInt32) -> String { hotkey(id)?.label ?? "Not set — click to set" }
+  @objc func showShortcuts() {
+    if let p = shortcutsPanel { p.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
+    let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 170), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    p.title = "Chats Shortcuts"; p.isReleasedWhenClosed = false
+    let v = p.contentView!
+    let intro = NSTextField(wrappingLabelWithString: "Global shortcuts work from any app. Click a button and press the keys you want (use ⌃, ⌥ or ⌘ with a key). ⌫ clears it, Esc cancels.")
+    intro.frame = NSRect(x: 16, y: 112, width: 388, height: 44); intro.textColor = .secondaryLabelColor; intro.font = .systemFont(ofSize: 11); v.addSubview(intro)
+    for (id, name, y) in [(UInt32(1), "Show / hide Chats", CGFloat(74)), (UInt32(2), "Panic mode", CGFloat(40))] {
+      let l = NSTextField(labelWithString: name); l.frame = NSRect(x: 16, y: y + 4, width: 140, height: 20); v.addSubview(l)
+      let b = NSButton(title: buttonTitle(id), target: self, action: #selector(recordShortcut(_:)))
+      b.bezelStyle = .rounded; b.tag = Int(id); b.frame = NSRect(x: 160, y: y, width: 244, height: 28); v.addSubview(b)
+      recordButtons[id] = b
     }
+    let hint = NSTextField(labelWithString: ""); hint.frame = NSRect(x: 16, y: 10, width: 388, height: 18)
+    hint.textColor = .systemRed; hint.font = .systemFont(ofSize: 11); v.addSubview(hint); shortcutsHint = hint
+    shortcutsPanel = p; p.center(); p.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+  }
+  @objc func recordShortcut(_ b: NSButton) {
+    stopRecording()
+    let id = UInt32(b.tag)
+    hotKeyRefs.forEach { if let r = $0 { UnregisterEventHotKey(r) } }; hotKeyRefs = []   // so the old keys can be pressed again
+    b.title = "Press keys…"; shortcutsHint?.stringValue = ""
+    recordMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+      guard let self = self else { return e }
+      if e.window !== self.shortcutsPanel || self.shortcutsPanel?.isVisible != true { self.stopRecording(); return e }   // panel closed / other window
+      let f = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+      if e.keyCode == UInt16(kVK_Escape) { self.stopRecording(); return nil }
+      if e.keyCode == UInt16(kVK_Delete) || e.keyCode == UInt16(kVK_ForwardDelete) {
+        UserDefaults.standard.removeObject(forKey: Delegate.hotkeyNames[id]!); self.stopRecording(); return nil
+      }
+      guard !f.intersection([.control, .option, .command]).isEmpty else {
+        self.shortcutsHint?.stringValue = "Add ⌃, ⌥ or ⌘, so normal typing doesn't trigger it."; return nil
+      }
+      var mods = 0, label = ""
+      if f.contains(.control) { mods |= controlKey; label += "⌃" }
+      if f.contains(.option) { mods |= optionKey; label += "⌥" }
+      if f.contains(.shift) { mods |= shiftKey; label += "⇧" }
+      if f.contains(.command) { mods |= cmdKey; label += "⌘" }
+      let key = (e.charactersIgnoringModifiers ?? "").uppercased()
+      label += key.isEmpty || key.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) ? "key \(e.keyCode)" : key
+      let other = Delegate.hotkeyNames[id == 1 ? 2 : 1]!
+      if let o = UserDefaults.standard.dictionary(forKey: other), o["code"] as? Int == Int(e.keyCode), o["mods"] as? Int == mods {
+        self.shortcutsHint?.stringValue = "Show / hide and panic can't use the same keys."; return nil
+      }
+      UserDefaults.standard.set(["code": Int(e.keyCode), "mods": mods, "label": label], forKey: Delegate.hotkeyNames[id]!)
+      self.stopRecording(); return nil
+    }
+  }
+  func stopRecording() {
+    if let m = recordMonitor { NSEvent.removeMonitor(m); recordMonitor = nil }
+    for (id, b) in recordButtons { b.title = buttonTitle(id) }
+    registerHotkeys()
   }
   func hotKey(_ id: UInt32) {
     if id == 2 { togglePanic(); return }
@@ -430,7 +508,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     i.submenu = m; return i
   }
   func panicItem() -> NSMenuItem {
-    let i = NSMenuItem(title: "Panic Mode (⌃⌥X)", action: #selector(togglePanic), keyEquivalent: ""); panicMenuItem = i; return i
+    let i = NSMenuItem(title: "Panic Mode" + hotkeyHint(2), action: #selector(togglePanic), keyEquivalent: ""); panicMenuItem = i; return i
   }
 
   // ⌘Q only hides (keeps notifications coming); ⌥⌘Q really quits.
@@ -577,11 +655,17 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n" + hotkeyLine() + "\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: VERSION, .version: ""])
     NSApp.activate(ignoringOtherApps: true)
+  }
+
+  func hotkeyLine() -> String {
+    let a = hotkey(1)?.label, b = hotkey(2)?.label
+    if a == nil && b == nil { return "Set show / hide and panic shortcuts in Chats > Shortcuts…" }
+    return [a.map { "\($0) show / hide" }, b.map { "\($0) panic" }].compactMap { $0 }.joined(separator: " · ") + " (from any app)"
   }
 
   func loginItem() -> NSMenuItem {
@@ -602,7 +686,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     }
     sub("Chats", [item("About Chats", #selector(showAbout), ""), item("Check for Updates…", #selector(checkUpdatesNow), ""), .separator(), item("Hide Chats", #selector(NSApplication.hide(_:)), "h"),
                   item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-                  .separator(), loginItem(), .separator(),
+                  .separator(), loginItem(), item("Shortcuts…", #selector(showShortcuts), ""), .separator(),
                   item("Close Chats (keeps notifications)", #selector(softQuit), "q"),
                   item("Quit Chats Completely", #selector(NSApplication.terminate(_:)), "q", [.command, .option])])
     sub("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
