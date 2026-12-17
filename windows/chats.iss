@@ -1,6 +1,6 @@
 ; Inno Setup script for Chats (Windows). Per-user install, no admin needed.
 ; Created by aning with the help of Claude.
-#define AppVer "1.4.3"
+#define AppVer "1.4.4"
 [Setup]
 AppId={{6B1E2C4A-7D3F-4E8B-9A51-C4A7D2E9F013}
 AppName=Chats
