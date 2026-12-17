@@ -3,6 +3,7 @@
 <h1 align="center">Chats</h1>
 <p align="center">A lightweight, dark-only desktop app for your Facebook Messenger chats.<br>
 <b>macOS</b> · <b>Windows</b></p>
+<p align="center"><a href="https://ko-fi.com/aningako"><img src="https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-FF5E5B?logo=kofi&logoColor=white" alt="Buy me a coffee on Ko-fi"></a></p>
 
 ---
 
@@ -85,7 +86,8 @@ Chats is an unofficial app. It is **not affiliated with, endorsed by or sponsore
 
 ---
 
-<p align="center">Created by aning with the help of Claude</p>
+<p align="center">Created by aning with the help of Claude<br>
+☕ Enjoying Chats? <a href="https://ko-fi.com/aningako">Buy me a coffee on Ko-fi</a></p>
 
 ## Fonts
 
