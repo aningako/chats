@@ -73,9 +73,18 @@
       '--messenger-reply-background:#0B100D !important;--chat-incoming-message-bubble-background-color:transparent !important;' +
       '--chat-replied-message-background-color:transparent !important;--mwp-header-button-color:' + G + ' !important;' +
       '--chat-composer-button-color:' + G + ' !important;--chat-composer-caret-color:' + G + ' !important;--chat-composer-accent-color:' + G + ' !important;' +
-      '--mwp-primary-theme-color:' + G + ' !important;--chat-outgoing-message-background-gradient:none !important}' +
+      '--mwp-primary-theme-color:' + G + ' !important;--chat-outgoing-message-background-gradient:none !important;' +
+      // the rest of what a Messenger chat theme can set (they differ per chat): all terminal colours
+      '--mwp-header-background-color:' + BG + ' !important;--chat-composer-background-color:' + BG + ' !important;' +
+      '--chat-composer-input-background-color:#0B100D !important;--chat-edit-message-overlay-color:' + BG + ' !important;' +
+      '--mwp-message-row-background:' + BG + ' !important;--mwp-reply-background-color:transparent !important;' +
+      '--reaction-pill-background-color:#0B100D !important;--reaction-pill-multireact-selected-color:' + G + ' !important;' +
+      '--mwp-header-text-color:#D7E3DC !important;--mwp-subheader-text-color:' + DIM + ' !important;--chat-admin-text-color:' + DIM + ' !important;' +
+      '--chat-message-text-color:#D7E3DC !important;--chat-incoming-message-text-color:#D7E3DC !important;' +
+      '--chat-scrollbar-thumb-color:rgba(0,255,102,.35) !important;--chat-scrollbar-track-color:transparent !important;' +
+      '--text-highlight:rgba(0,255,102,.3) !important;--secondary-button-background:rgba(255,255,255,.08) !important}' +
       // chats with a Messenger theme paint a gradient behind your bubbles: switch it off
-      "[style*='--chat-outgoing-message-background-gradient']{background-image:none !important}" +
+      "[style*='--chat-outgoing-message-background-gradient'],[style*='--mwp-header-background-color'],[style*='--chat-composer-background-color']{background-image:none !important}" +
       '[data-chats-rev]{flex-direction:row !important}[data-chats-end]{align-items:flex-start !important}' +
       'html body [data-chats-msg]{background:none !important;border-radius:0 !important;padding:1px 0 !important;max-width:none !important}' +
       'html body [data-chats-msg],html body [data-chats-msg] *{line-height:1.5 !important}' +
@@ -85,6 +94,8 @@
       "[data-chats-msg=out] div[dir=auto]::before{content:'> ';color:" + G + "}" +
       "[data-chats-msg=in] div[dir=auto]::before{content:'< ';color:" + DIM + "}" +
       "html body [data-chats-sep]{color:" + DIM + " !important}[data-chats-sep]::before{content:'── '}[data-chats-sep]::after{content:' ──'}" +
+      // call buttons take the header text colour in chats without a theme: make them green like the rest
+      "html body [role=main] :is([aria-label^='Start a'],[aria-label*='call' i]) svg,html body [role=main] :is([aria-label^='Start a'],[aria-label*='call' i]) svg *{color:" + G + " !important;fill:" + G + " !important}" +
       // the message box is a shell prompt
       "[role=main] [role=textbox][contenteditable=true]+[aria-hidden=true]{display:none !important}" +
       "[role=main] [role=textbox][contenteditable=true]::before{content:'me@chats:~$\\00a0';float:left;color:" + G + ";font-weight:700}" +
