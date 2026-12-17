@@ -178,6 +178,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if let u = Bundle.main.url(forResource: "panic", withExtension: "js"), let js = try? String(contentsOf: u) {
       cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
+    if let u = Bundle.main.url(forResource: "crt", withExtension: "js"), let js = try? String(contentsOf: u) {     // hotkey power-off / on
+      cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
     if let u = Bundle.main.url(forResource: "theme", withExtension: "js"), let js = try? String(contentsOf: u) {   // fonts, colours, gradient
       cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
@@ -321,8 +324,21 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
   func hotKey(_ id: UInt32) {
     if id == 2 { togglePanic(); return }
-    if NSApp.isActive && window.isVisible && window.isKeyWindow { window.orderOut(nil); NSApp.hide(nil) }
-    else { showMain() }
+    if hiding { hiding = false; showMain(); return }       // pressed again mid power-off: turn it back on
+    if NSApp.isActive && window.isVisible && window.isKeyWindow { powerOff() }
+    else { crtOff = true; showMain() }
+  }
+
+  // ---------- CRT power-off / power-on for the show/hide hotkey (assets/crt.js) ----------
+  var hiding = false, crtOff = false, hideGen = 0       // crtOff: play power-on at the next show
+  func crt(_ mode: String) { web.evaluateJavaScript("window.__chatsCRT && window.__chatsCRT('\(mode)')", completionHandler: nil) }
+  func powerOff() {
+    hiding = true; crtOff = true; hideGen += 1; let gen = hideGen
+    crt("off")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+      guard self.hiding, gen == self.hideGen else { return }
+      self.hiding = false; self.window.orderOut(nil); NSApp.hide(nil)
+    }
   }
 
   // ---------- update check: GitHub latest release ----------
@@ -509,7 +525,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   @objc func zoomIn() { web.pageZoom = min(2, web.pageZoom + 0.1) }
   @objc func zoomOut() { web.pageZoom = max(0.6, web.pageZoom - 0.1) }
   @objc func zoomReset() { web.pageZoom = 1 }
-  @objc func showMain() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+  @objc func showMain() {
+    if crtOff { crtOff = false; crt("on") }
+    window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+  }
 
   @objc func showAbout() {
     let body = NSMutableParagraphStyle(); body.alignment = .center; body.paragraphSpacing = 6

@@ -118,7 +118,7 @@ namespace Chats {
       core.Settings.AreDevToolsEnabled = false;
       core.Settings.IsGeneralAutofillEnabled = true;
       core.Settings.IsPasswordAutosaveEnabled = true;
-      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js", "panic.js", "theme.js" })
+      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js", "panic.js", "crt.js", "theme.js" })
         await core.AddScriptToExecuteOnDocumentCreatedAsync(App.ResText(js));
       core.WebMessageReceived += OnMessage;
       core.NavigationStarting += OnNavigating;
@@ -273,13 +273,23 @@ namespace Chats {
     // ---------- global hotkeys: Ctrl+Alt+C show/hide, Ctrl+Alt+X panic ----------
     const int HK_SHOW = 1, HK_PANIC = 2;
     void RegisterHotkeys() {
+      hideTimer.Tick += (s, e) => { hideTimer.Stop(); if (hiding) { hiding = false; Hide(); } };
       Native.RegisterHotKey(Handle, HK_SHOW, 0x0001 | 0x0002 | 0x4000, (int)Keys.C);    // MOD_ALT | MOD_CONTROL | MOD_NOREPEAT
       Native.RegisterHotKey(Handle, HK_PANIC, 0x0001 | 0x0002 | 0x4000, (int)Keys.X);
     }
     void ToggleShow() {
+      if (hiding) { hiding = false; hideTimer.Stop(); ShowMain(); return; }   // pressed again mid power-off: turn it back on
       bool front = Visible && WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
-      if (front) Hide(); else ShowMain();
+      if (front) PowerOff(); else { crtOff = true; ShowMain(); }
     }
+
+    // ---------- CRT power-off / power-on for the show/hide hotkey (assets/crt.js) ----------
+    readonly System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer { Interval = 360 };
+    bool hiding, crtOff;                                   // crtOff: play power-on at the next show
+    void Crt(string mode) {
+      try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsCRT && window.__chatsCRT('" + mode + "')"); } catch { }
+    }
+    void PowerOff() { hiding = true; crtOff = true; Crt("off"); hideTimer.Start(); }
 
     // Tray pop-up WITHOUT Windows' own notification ding (NIIF_NOSOUND): the app plays its own chime, or none
     void Balloon(int ms, string title, string text, ToolTipIcon icon) {
@@ -407,6 +417,7 @@ namespace Chats {
     }
 
     void ShowMain() {
+      if (crtOff) { crtOff = false; Crt("on"); }           // before Show(): the page is never seen un-animated
       Show();
       if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
       Activate(); BringToFront();
