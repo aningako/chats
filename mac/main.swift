@@ -14,6 +14,9 @@ let UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (
 let CHAT_HOME = URL(string: "https://www.facebook.com/messages/")!
 let CHAT_PATHS = ["/messages", "/t/", "/login", "/checkpoint", "/two_step_verification", "/two_factor", "/recover", "/auth_platform",
                   "/dialog", "/privacy/consent", "/confirmemail", "/cookie", "/ajax", "/api", "/x/", "/security", "/device-based", "/logout"]
+func isCallPage(_ url: URL) -> Bool {
+  return url.path.range(of: "^/(groupcall|videocall|call|calls|rtc)(/|$)", options: [.regularExpression, .caseInsensitive]) != nil
+}
 func isChatPage(_ url: URL) -> Bool {
   let h = url.host?.lowercased() ?? ""
   if h == "messenger.com" || h.hasSuffix(".messenger.com") { return true }
@@ -96,6 +99,7 @@ let sendJS = """
 let chatOnlyJS = """
 (function () {
   if (!/(^|\\.)facebook\\.com$/.test(location.hostname)) return;
+  if (window.opener || /^\\/(groupcall|videocall|call|calls|rtc)(\\/|$)/i.test(location.pathname)) return;   // call window: leave it alone
   const st = document.createElement('style');
   // FB theme classes (.__fb-dark-mode) set --header-height again: zero it everywhere, no page-level scrollbar
   st.textContent = '*{--header-height:0px !important}html:root{overflow:hidden !important;scrollbar-width:none !important}' +
@@ -133,6 +137,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   var window: NSWindow!
   var web: WKWebView!
   var titleObs: NSKeyValueObservation?
+  var calls: [CallWindow] = []
   var lastUnread = 0, lastReceive = Date.distantPast
   let sndReceive = Bundle.main.url(forResource: "receive", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }
   let sndSend = Bundle.main.url(forResource: "send", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }
@@ -175,12 +180,13 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     window.title = "Chats"
     window.minSize = NSSize(width: 420, height: 500)
     window.backgroundColor = .black; web.setValue(false, forKey: "drawsBackground")   // no white flash while loading
-    window.contentView = web; window.delegate = self
-    if !window.setFrameUsingName("ChatsMain"), let scr = NSScreen.main {   // first run: centre on the main screen
-      let v = scr.visibleFrame
-      window.setFrame(NSRect(x: v.midX - 550, y: v.midY - 380, width: 1100, height: 760), display: false)
+    window.contentView = HyperFrame(web); window.delegate = self
+    if !window.setFrameUsingName("ChatsMain"), let scr = NSScreen.main {   // first run: perfect size on the main screen
+      window.setFrame(perfectFrame(scr.visibleFrame), display: false)
     }
+    keepOnScreen()
     window.setFrameAutosaveName("ChatsMain")
+    NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.keepOnScreen() }
     let startHidden = CommandLine.arguments.contains("--hidden")   // started at login: stay in the background
     if !startHidden { window.makeKeyAndOrderFront(nil) }
     if UserDefaults.standard.object(forKey: "openAtLogin") == nil { setOpenAtLogin(true) }   // on by default, so messages are never missed
@@ -190,6 +196,24 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     web.load(URLRequest(url: HOME))
     if !startHidden { NSApp.activate(ignoringOtherApps: true) }
+  }
+
+  // "Perfect size": 70% of the screen wide, 90% tall, centred, never bigger than the screen
+  func perfectFrame(_ v: NSRect) -> NSRect {
+    let w = min(v.width, max(900, v.width * 0.7)), h = min(v.height, max(600, v.height * 0.9))
+    return NSRect(x: v.midX - w / 2, y: v.midY - h / 2, width: w, height: h)
+  }
+  @objc func perfectSize() {
+    guard let v = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+    window.makeKeyAndOrderFront(nil); window.setFrame(perfectFrame(v), display: true, animate: true)
+  }
+  func keepOnScreen() {
+    guard let v = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+    var f = window.frame
+    if v.contains(f) { return }
+    if f.width > v.width || f.height > v.height { window.setFrame(perfectFrame(v), display: true); return }
+    f.origin.x = max(v.minX, min(f.origin.x, v.maxX - f.width)); f.origin.y = max(v.minY, min(f.origin.y, v.maxY - f.height))
+    window.setFrame(f, display: true)
   }
 
   // ⌘Q only hides (keeps notifications coming); ⌥⌘Q really quits.
@@ -251,6 +275,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler h: @escaping (WKNavigationActionPolicy) -> Void) {
     if a.shouldPerformDownload { h(.download); return }
     guard let u = a.request.url, u.scheme?.hasPrefix("http") == true else { h(.allow); return }
+    if w !== web {                                   // a call window
+      if a.navigationType == .linkActivated && !isInternal(u) { NSWorkspace.shared.open(u); h(.cancel); return }
+      h(.allow); return
+    }
     if a.navigationType == .linkActivated, !isInternal(u) { NSWorkspace.shared.open(u); h(.cancel); return }
     if a.targetFrame?.isMainFrame ?? true {
       if isHomeFeed(u) { h(.cancel); w.load(URLRequest(url: CHAT_HOME)); return }     // after login FB lands on the feed
@@ -259,9 +287,15 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     h(.allow)
   }
   func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? {
+    if let u = a.request.url, isInternal(u), isCallPage(u) {      // voice / video call -> its own Chats window
+      let call = CallWindow(config: c, near: window, delegate: self); calls.append(call)
+      call.onClose = { [weak self, weak call] in self?.calls.removeAll { $0 === call } }
+      return call.web
+    }
     if let u = a.request.url { if isInternal(u) && isChatPage(u) { w.load(URLRequest(url: u)) } else { NSWorkspace.shared.open(u) } }
     return nil
   }
+  func webViewDidClose(_ w: WKWebView) { calls.first { $0.web === w }?.win.close() }
 
   // Downloads -> ~/Downloads
   func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse, decisionHandler h: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -319,7 +353,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: "1.0.0", .version: ""])
@@ -352,9 +386,50 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
                  item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem()])
-    sub("Window", [item("Chats", #selector(showMain), "1"), item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
+    sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
+                   item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
                    item("Close", #selector(NSWindow.performClose(_:)), "w")])
     NSApp.mainMenu = main
+  }
+}
+
+// Hyper border: the same blue -> red gradient as the terminal (#2F6BFF -> #FF2E4D), 2 pt around the chats
+final class HyperFrame: NSView {
+  init(_ content: NSView) {
+    super.init(frame: content.frame)
+    wantsLayer = true
+    let g = CAGradientLayer()
+    g.colors = [NSColor(srgbRed: 0x2F/255.0, green: 0x6B/255.0, blue: 1, alpha: 1).cgColor,
+                NSColor(srgbRed: 1, green: 0x2E/255.0, blue: 0x4D/255.0, alpha: 1).cgColor]
+    g.startPoint = CGPoint(x: 0, y: 1); g.endPoint = CGPoint(x: 1, y: 0)      // top-left -> bottom-right
+    layer = g
+    content.frame = bounds.insetBy(dx: 2, dy: 2); content.autoresizingMask = [.width, .height]
+    addSubview(content)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+}
+
+// A call window: same login (shared WebKit config), camera + mic, closes = hang up
+final class CallWindow: NSObject, NSWindowDelegate {
+  let win: NSWindow, web: WKWebView
+  var onClose: (() -> Void)?
+  init(config: WKWebViewConfiguration, near main: NSWindow, delegate d: Delegate) {
+    let v = (main.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let w = min(v.width, max(640, v.width * 0.55)), h = min(v.height, max(480, v.height * 0.75))
+    let rect = NSRect(x: v.midX - w / 2, y: v.midY - h / 2, width: w, height: h)
+    web = WKWebView(frame: NSRect(origin: .zero, size: rect.size), configuration: config)
+    web.customUserAgent = UA; web.navigationDelegate = d; web.uiDelegate = d
+    web.setValue(false, forKey: "drawsBackground")
+    win = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    win.title = "Chats call"; win.backgroundColor = .black; win.minSize = NSSize(width: 360, height: 300)
+    win.isReleasedWhenClosed = false
+    super.init()
+    win.contentView = HyperFrame(web); win.delegate = self
+    win.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+  }
+  func windowWillClose(_ n: Notification) {
+    web.stopLoading(); web.loadHTMLString("", baseURL: nil)      // hang up: drop camera / mic
+    onClose?()
   }
 }
 

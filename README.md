@@ -47,7 +47,8 @@ Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already 
 - **Double sound on new messages?** Turn off **Message sounds** in Messenger's settings and keep the app's chime.
 - **Shortcuts (macOS):** ⌘Q close (keeps notifications) · ⌥⌘Q quit completely · ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
 - **Shortcuts (Windows):** close button = hide to tray (keeps notifications) · Ctrl+Q quit completely · Ctrl+0 perfect size · Ctrl+Shift+S sounds on/off
-- **Windows extras:** blue→red gradient window border, sharp text on scaled displays, calls open in their own Chats window. **About Chats** and **Perfect size** are in the tray menu and the title-bar menu (right-click the title bar).
+- **Both apps:** blue→red gradient window border, calls open in their own Chats window, **Perfect size** (⌥⌘0 on Mac, Ctrl+0 on Windows) fits the window to your screen.
+- **Windows:** About Chats and Perfect size are in the tray menu and the title-bar menu (right-click the title bar).
 
 ## Build from source
 
