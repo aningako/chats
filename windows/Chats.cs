@@ -34,6 +34,8 @@ namespace Chats {
         var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Chats-aning-show");
         if (!first) { showEvent.Set(); return; }          // already running: bring that window to front
         Directory.CreateDirectory(DataDir);
+        try { if (!Native.SetProcessDpiAwarenessContext((IntPtr)(-4))) Native.SetProcessDPIAware(); }   // per-monitor v2: sharp text
+        catch { try { Native.SetProcessDPIAware(); } catch { } }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool hidden = Array.IndexOf(args, "--hidden") >= 0;  // "start with Windows" starts in the tray
@@ -66,6 +68,7 @@ namespace Chats {
       startHidden = hidden;
       Text = "Chats"; Icon = App.AppIcon();
       BackColor = Color.Black; MinimumSize = new Size(420, 500);
+      SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
       LoadBounds();
       web.Dock = DockStyle.Fill; web.DefaultBackgroundColor = Color.Black;
       Controls.Add(web);
@@ -85,6 +88,13 @@ namespace Chats {
 
     protected override void OnHandleCreated(EventArgs e) {
       base.OnHandleCreated(e);
+      var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
+      Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
+      Native.AppendMenu(sm, 0, (IntPtr)SC_FIT, "Perfect size\tCtrl+0");
+      Native.AppendMenu(sm, 0, (IntPtr)SC_ABOUT, "About Chats");
+      int none = unchecked((int)0xFFFFFFFE), black = 0;      // Win11: drop the grey outline, black caption (Hyper look)
+      Native.DwmSetWindowAttribute(Handle, 34, ref none, 4); Native.DwmSetWindowAttribute(Handle, 35, ref black, 4);
+      int bw = Math.Max(2, (int)Math.Round(2 * DeviceDpi / 96f)); Padding = new Padding(bw);
       int on = 1;                                           // dark title bar (Windows 10 2004+ / 11)
       if (Native.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) Native.DwmSetWindowAttribute(Handle, 19, ref on, 4);
       try { taskbar = (Taskbar.ITaskbarList3)new Taskbar.TaskbarList(); taskbar.HrInit(); } catch { taskbar = null; }
@@ -141,9 +151,27 @@ namespace Chats {
       if (!IsChatPage(u)) { e.Cancel = true; OpenInBrowser(e.Uri); }
     }
 
-    void OnNewWindow(object s, CoreWebView2NewWindowRequestedEventArgs e) {
-      e.Handled = true;
+    static readonly Regex CallPath = new Regex(@"^/(groupcall|videocall|call|calls|rtc)(/|$)", RegexOptions.IgnoreCase);
+    async void OnNewWindow(object s, CoreWebView2NewWindowRequestedEventArgs e) {
       Uri u;
+      // Voice / video calls: Messenger opens them in a popup -> give it its own Chats window (camera + mic work there)
+      if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) && IsInternal(u) && CallPath.IsMatch(u.AbsolutePath)) {
+        var deferral = e.GetDeferral();
+        try {
+          var call = new CallForm(Bounds);
+          call.Show();
+          await call.web.EnsureCoreWebView2Async(web.CoreWebView2.Environment);
+          call.web.CoreWebView2.PermissionRequested += OnPermission;
+          call.web.CoreWebView2.Settings.AreDevToolsEnabled = false;
+          call.web.CoreWebView2.WindowCloseRequested += (s2, e2) => call.Close();
+          call.web.CoreWebView2.DocumentTitleChanged += (s2, e2) => call.Text = "Chats call - " + call.web.CoreWebView2.DocumentTitle;
+          e.NewWindow = call.web.CoreWebView2;
+          e.Handled = true;
+        } catch { e.Handled = true; OpenInBrowser(e.Uri); }
+        finally { deferral.Complete(); }
+        return;
+      }
+      e.Handled = true;
       if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) && IsInternal(u) && IsChatPage(u)) web.CoreWebView2.Navigate(e.Uri);
       else OpenInBrowser(e.Uri);
     }
@@ -222,7 +250,8 @@ namespace Chats {
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
       menu.Items.Add("Reload", null, (s, e) => { if (web.CoreWebView2 != null) web.CoreWebView2.Reload(); });
-      menu.Items.Add("About Chats", null, (s, e) => new AboutForm().ShowDialog(this));
+      menu.Items.Add("Perfect size", null, (s, e) => { ShowMain(); FitToScreen(); });
+      menu.Items.Add("About Chats", null, (s, e) => ShowAbout());
       menu.Items.Add(new ToolStripSeparator());
       menu.Items.Add("Quit Chats", null, (s, e) => { quitting = true; Close(); });
       tray.ContextMenuStrip = menu;
@@ -247,16 +276,59 @@ namespace Chats {
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
       if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { soundsItem.PerformClick(); return true; }
       if (keyData == (Keys.Control | Keys.Q)) { quitting = true; Close(); return true; }
+      if (keyData == (Keys.Control | Keys.D0) || keyData == (Keys.Control | Keys.NumPad0)) { FitToScreen(); return true; }
       return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    // Hyper border: same blue -> red gradient as the terminal (#2F6BFF -> #FF2E4D, 135deg)
+    static readonly Color HyperBlue = Color.FromArgb(0x2F, 0x6B, 0xFF), HyperRed = Color.FromArgb(0xFF, 0x2E, 0x4D);
+    protected override void OnPaintBackground(PaintEventArgs e) {
+      var r = ClientRectangle; if (r.Width < 2 || r.Height < 2) return;
+      using (var b = new LinearGradientBrush(r, HyperBlue, HyperRed, 45f)) e.Graphics.FillRectangle(b, r);
+    }
+    protected override void OnDpiChanged(DpiChangedEventArgs e) {
+      base.OnDpiChanged(e); int bw = Math.Max(2, (int)Math.Round(2 * e.DeviceDpiNew / 96f)); Padding = new Padding(bw);
+    }
+
+    const int SC_FIT = 0xC001, SC_ABOUT = 0xC002;
+    protected override void WndProc(ref Message m) {
+      if (m.Msg == 0x112) {                                  // WM_SYSCOMMAND
+        int id = (int)m.WParam;
+        if (id == SC_FIT) { FitToScreen(); return; }
+        if (id == SC_ABOUT) { ShowAbout(); return; }
+      }
+      base.WndProc(ref m);
+    }
+    public void ShowAbout() { ShowMain(); new AboutForm().ShowDialog(this); }
+
+    // "Perfect size": 70% of the screen wide, 90% tall, centred, never bigger than the screen.
+    static Rectangle Perfect(Rectangle wa) {
+      int w = Math.Min(wa.Width, Math.Max(900, wa.Width * 70 / 100));
+      int h = Math.Min(wa.Height, Math.Max(600, wa.Height * 90 / 100));
+      return new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
+    }
+    public void FitToScreen() {
+      if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+      Bounds = Perfect(Screen.FromControl(this).WorkingArea); SaveBounds();
+    }
+    // keep a saved window fully on its screen (resolution / scaling / monitor changes)
+    void KeepOnScreen() {
+      if (WindowState != FormWindowState.Normal) return;
+      var wa = Screen.FromRectangle(Bounds).WorkingArea;
+      if (wa.Contains(Bounds)) return;
+      if (Width > wa.Width || Height > wa.Height) { Bounds = Perfect(wa); return; }
+      Left = Math.Max(wa.Left, Math.Min(Left, wa.Right - Width));
+      Top = Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height));
     }
 
     string BoundsFile { get { return Path.Combine(App.DataDir, "window.txt"); } }
     void LoadBounds() {
-      StartPosition = FormStartPosition.CenterScreen; Size = new Size(1100, 760);
+      StartPosition = FormStartPosition.Manual; Bounds = Perfect(Screen.PrimaryScreen.WorkingArea);
+      Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => { try { BeginInvoke((Action)KeepOnScreen); } catch { } };
       try {
         var p = File.ReadAllText(BoundsFile).Split(',');
         var r = new Rectangle(int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]));
-        foreach (var sc in Screen.AllScreens) if (sc.WorkingArea.IntersectsWith(r)) { StartPosition = FormStartPosition.Manual; Bounds = r; break; }
+        foreach (var sc in Screen.AllScreens) if (sc.WorkingArea.IntersectsWith(r)) { Bounds = r; KeepOnScreen(); break; }
         if (p.Length > 4 && p[4] == "max") WindowState = FormWindowState.Maximized;
       } catch { }
     }
@@ -268,30 +340,52 @@ namespace Chats {
     }
   }
 
+  // A call window: same login/session as the main window (shared WebView2 environment).
+  class CallForm : Form {
+    public readonly WebView2 web = new WebView2();
+    public CallForm(Rectangle main) {
+      Text = "Chats call"; Icon = App.AppIcon(); BackColor = Color.Black; MinimumSize = new Size(360, 300);
+      var wa = Screen.FromRectangle(main).WorkingArea;
+      int w = Math.Min(wa.Width, Math.Max(640, wa.Width * 55 / 100)), h = Math.Min(wa.Height, Math.Max(480, wa.Height * 75 / 100));
+      StartPosition = FormStartPosition.Manual; Bounds = new Rectangle(wa.X + (wa.Width - w) / 2, wa.Y + (wa.Height - h) / 2, w, h);
+      web.Dock = DockStyle.Fill; web.DefaultBackgroundColor = Color.Black; Controls.Add(web);
+    }
+    protected override void OnHandleCreated(EventArgs e) {
+      base.OnHandleCreated(e); int on = 1;
+      if (Native.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) Native.DwmSetWindowAttribute(Handle, 19, ref on, 4);
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e) { web.Dispose(); base.OnFormClosed(e); }   // hang up
+  }
+
   class AboutForm : Form {
     public AboutForm() {
       Text = "About Chats"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-      StartPosition = FormStartPosition.CenterParent; ClientSize = new Size(420, 400);
+      StartPosition = FormStartPosition.CenterParent;
+      using (var g0 = CreateGraphics()) S = g0.DpiX / 96f;
+      ClientSize = new Size(P(420), P(400));
       BackColor = Color.FromArgb(18, 20, 24); ForeColor = Color.Gainsboro; Icon = App.AppIcon(); ShowInTaskbar = false;
-      var pic = new PictureBox { Image = Image.FromStream(App.Res("icon-256.png")), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(96, 96), Location = new Point(162, 20) };
+      var pic = new PictureBox { Image = Image.FromStream(App.Res("icon-256.png")), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(P(96), P(96)), Location = new Point(P(162), P(20)) };
       Controls.Add(pic);
-      int y = 124;
+      int y = P(124);
       y = Line("Chats", 16, FontStyle.Bold, Color.White, y);
-      y = Line("Version " + App.Version, 9, FontStyle.Regular, Color.Gray, y) + 8;
+      y = Line("Version " + App.Version, 9, FontStyle.Regular, Color.Gray, y) + P(8);
       y = Line("A lightweight, dark-only Windows app for your Facebook Messenger chats.", 9.5f, FontStyle.Regular, Color.Gainsboro, y);
-      y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + 6;
-      y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + 6;
-      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+Shift+S sounds on/off", 8.5f, FontStyle.Regular, Color.DimGray, y) + 10;
+      y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
+      y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
+      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
-      Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + 4);
-      var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(80, 28), Location = new Point(170, 360) };
+      y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
+      var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };
+      ClientSize = new Size(P(420), ok.Bottom + P(12));
       ok.FlatAppearance.BorderColor = Color.FromArgb(0, 200, 90);
       Controls.Add(ok); AcceptButton = ok;
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int on = 1; Native.DwmSetWindowAttribute(Handle, 20, ref on, 4); }
+    float S = 1f;
+    int P(float v) { return (int)Math.Round(v * S); }
     int Line(string text, float size, FontStyle style, Color c, int y) {
-      var l = new Label { Text = text, Font = new Font("Segoe UI", size, style), ForeColor = c, AutoSize = false, TextAlign = ContentAlignment.TopCenter, Width = 400, Left = 10, Top = y };
-      using (var g = CreateGraphics()) l.Height = (int)Math.Ceiling(g.MeasureString(text, l.Font, 400).Height) + 2;
+      var l = new Label { Text = text, Font = new Font("Segoe UI", size, style), ForeColor = c, AutoSize = false, TextAlign = ContentAlignment.TopCenter, Width = P(400), Left = P(10), Top = y };
+      using (var g = CreateGraphics()) l.Height = (int)Math.Ceiling(g.MeasureString(text, l.Font, P(400)).Height) + 2;
       Controls.Add(l); return y + l.Height;
     }
   }
@@ -305,6 +399,10 @@ namespace Chats {
   }
 
   static class Native {
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern IntPtr GetSystemMenu(IntPtr hWnd, bool revert);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool AppendMenu(IntPtr hMenu, int flags, IntPtr id, string text);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
     [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO fi);
