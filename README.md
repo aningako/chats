@@ -26,18 +26,18 @@ Get the latest version from **[Releases](../../releases/latest)**.
 
 ### macOS (12 Monterey or newer, Intel and Apple Silicon)
 
-1. Download `Chats-mac-v1.0.0.zip` and unzip it.
+1. Download `Chats-mac-v1.1.0.zip` and unzip it.
 2. Drag **Chats.app** into your **Applications** folder.
 3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
    If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
 
 ### Windows (10 or 11, 64-bit)
 
-1. Download `Chats-windows-setup-v1.0.0.exe` and run it. It installs just for you, so no admin rights are needed.
+1. Download `Chats-windows-setup-v1.1.0.exe` and run it. It installs just for you, so no admin rights are needed.
 2. The installer isn't code-signed. If SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 3. Tick **Start Chats when Windows starts** in the installer if you want it waiting in the tray after every boot.
 
-Prefer no installer? Unzip `Chats-windows-portable-v1.0.0.zip` anywhere and run `Chats.exe`.
+Prefer no installer? Unzip `Chats-windows-portable-v1.1.0.zip` anywhere and run `Chats.exe`.
 
 Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. On Windows, the close button sends Chats to the tray (next to the clock) so notifications keep coming. Right-click the tray icon to quit.
 
@@ -47,6 +47,11 @@ Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already 
 - **Double sound on new messages?** Turn off **Message sounds** in Messenger's settings and keep the app's chime.
 - **Shortcuts (macOS):** ⌘Q close (keeps notifications) · ⌥⌘Q quit completely · ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
 - **Shortcuts (Windows):** close button = hide to tray (keeps notifications) · Ctrl+Q quit completely · Ctrl+0 perfect size · Ctrl+Shift+S sounds on/off
+- 🙈 **Private notifications**: pop-ups show who messaged you, not what they said (turn message text on in the menu if you want it)
+- ⌨️ **Global hotkeys**: **Ctrl+Alt+C** / **⌃⌥C** shows or hides Chats from any app
+- 🟩 **Panic mode**: **Ctrl+Alt+X** / **⌃⌥X** covers your chats with Matrix rain and mutes everything. Press it again to come back.
+- 🌙 **Quiet hours**: no pop-ups or sounds at night, during work hours, or until you turn it off. The unread badge still counts.
+- ⬆️ **Update check**: once a day Chats looks for a new release and lets you know
 - 🫣 **Privacy blur**: chats blur when the window isn't focused, so no one reads over your shoulder (⇧⌘B on Mac, Ctrl+Shift+B on Windows to turn it off)
 - **Both apps:** blue→red gradient window border, calls open in their own Chats window, **Perfect size** (⌥⌘0 on Mac, Ctrl+0 on Windows) fits the window to your screen.
 - **Windows:** About Chats and Perfect size are in the tray menu and the title-bar menu (right-click the title bar).

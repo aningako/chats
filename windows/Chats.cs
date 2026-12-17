@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
+using System.Net;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -19,12 +20,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -90,6 +91,7 @@ namespace Chats {
 
     protected override void OnHandleCreated(EventArgs e) {
       base.OnHandleCreated(e);
+      RegisterHotkeys();
       var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
       Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
       Native.AppendMenu(sm, 0, (IntPtr)SC_FIT, "Perfect size\tCtrl+0");
@@ -118,13 +120,13 @@ namespace Chats {
       core.Settings.AreDevToolsEnabled = false;
       core.Settings.IsGeneralAutofillEnabled = true;
       core.Settings.IsPasswordAutosaveEnabled = true;
-      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js" })
+      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js", "panic.js" })
         await core.AddScriptToExecuteOnDocumentCreatedAsync(App.ResText(js));
       core.WebMessageReceived += OnMessage;
       core.NavigationStarting += OnNavigating;
       core.NewWindowRequested += OnNewWindow;
       core.PermissionRequested += OnPermission;
-      core.NavigationCompleted += (s, e) => ApplyBlur();
+      core.NavigationCompleted += (s, e) => { ApplyBlur(); ApplyPanic(); };
       core.DOMContentLoaded += (s, e) => ApplyBlur();
       core.DocumentTitleChanged += (s, e) => UpdateBadge(core.DocumentTitle);
       core.Navigate(ChatHome);
@@ -197,12 +199,16 @@ namespace Chats {
       if (n == "notify") {
         string title = Json.Str(json, "title"), body = Json.Str(json, "body");
         if (ContainsFocus && Visible && WindowState != FormWindowState.Minimized) { Received(); return; }   // looking at it: chime only
+        if (Muted) return;                                    // quiet hours / panic: badge only
         Received();
+        if (!ShowPreviews) body = "New message";              // privacy: sender only, no message text
+        pendingUpdateUrl = null;
         tray.ShowBalloonTip(5000, string.IsNullOrEmpty(title) ? "New message" : title, string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
       }
     }
 
     void Received() {
+      if (Muted) return;
       if ((DateTime.Now - lastReceive).TotalSeconds < 1.5) return;   // notification + unread bump = one chime
       lastReceive = DateTime.Now;
       Play(sndReceive);
@@ -213,6 +219,74 @@ namespace Chats {
       get { return !File.Exists(Path.Combine(App.DataDir, "sounds-off")); }
       set { var f = Path.Combine(App.DataDir, "sounds-off"); if (value) File.Delete(f); else File.WriteAllText(f, "off"); }
     }
+    static bool Flag(string name) { return File.Exists(Path.Combine(App.DataDir, name)); }
+    static void SetFlag(string name, bool on) { var f = Path.Combine(App.DataDir, name); if (on) File.WriteAllText(f, "on"); else File.Delete(f); }
+    bool ShowPreviews { get { return Flag("show-previews"); } set { SetFlag("show-previews", value); } }   // default: hidden
+
+    // ---------- quiet hours: no banners / sounds / flashing, the badge still counts ----------
+    static readonly string[] QuietKeys = { "off", "night", "work", "always" };
+    static readonly string[] QuietNames = { "Off", "Night (10 PM - 7 AM)", "Work hours (Mon-Fri 8 AM - 5 PM)", "Always (until turned off)" };
+    string Quiet {
+      get { try { var v = File.ReadAllText(Path.Combine(App.DataDir, "quiet.txt")).Trim(); return Array.IndexOf(QuietKeys, v) >= 0 ? v : "off"; } catch { return "off"; } }
+      set { File.WriteAllText(Path.Combine(App.DataDir, "quiet.txt"), value); }
+    }
+    bool QuietNow() {
+      var n = DateTime.Now; var q = Quiet;
+      if (q == "always") return true;
+      if (q == "night") return n.Hour >= 22 || n.Hour < 7;
+      if (q == "work") return n.DayOfWeek != DayOfWeek.Saturday && n.DayOfWeek != DayOfWeek.Sunday && n.Hour >= 8 && n.Hour < 17;
+      return false;
+    }
+    bool Muted { get { return panic || QuietNow(); } }
+
+    // ---------- panic mode: Matrix rain over the chats, everything muted ----------
+    bool panic;
+    readonly ToolStripMenuItem panicItem = new ToolStripMenuItem("Panic mode (Ctrl+Alt+X)");
+    void TogglePanic() { panic = !panic; panicItem.Checked = panic; ApplyPanic(); }
+    void ApplyPanic() {
+      if (web.CoreWebView2 == null) return;
+      try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsPanic && window.__chatsPanic(" + (panic ? "true" : "false") + ")"); } catch { }
+    }
+
+    // ---------- global hotkeys: Ctrl+Alt+C show/hide, Ctrl+Alt+X panic ----------
+    const int HK_SHOW = 1, HK_PANIC = 2;
+    void RegisterHotkeys() {
+      Native.RegisterHotKey(Handle, HK_SHOW, 0x0001 | 0x0002 | 0x4000, (int)Keys.C);    // MOD_ALT | MOD_CONTROL | MOD_NOREPEAT
+      Native.RegisterHotKey(Handle, HK_PANIC, 0x0001 | 0x0002 | 0x4000, (int)Keys.X);
+    }
+    void ToggleShow() {
+      bool front = Visible && WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
+      if (front) Hide(); else ShowMain();
+    }
+
+    // ---------- update check: GitHub latest release, once a day ----------
+    string pendingUpdateUrl;
+    readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
+    static int[] Ver(string v) {
+      var p = (v ?? "").TrimStart('v', 'V').Split('.'); var r = new int[3];
+      for (int i = 0; i < 3 && i < p.Length; i++) int.TryParse(Regex.Match(p[i], @"^\d+").Value, out r[i]);
+      return r;
+    }
+    static bool Newer(string a, string b) { var x = Ver(a); var y = Ver(b); for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i]; return false; }
+    async void CheckUpdates(bool manual) {
+      string json;
+      try {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        using (var wc = new WebClient()) {
+          wc.Headers[HttpRequestHeader.UserAgent] = "Chats/" + App.Version;
+          wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+          json = await wc.DownloadStringTaskAsync("https://api.github.com/repos/aningako/chats/releases/latest");
+        }
+      } catch { if (manual) tray.ShowBalloonTip(4000, "Chats", "Couldn't check for updates right now.", ToolTipIcon.None); return; }
+      var tag = Json.Str(json, "tag_name"); var url = Json.Str(json, "html_url");
+      if (Newer(tag, App.Version)) {
+        if (!manual && Flag("notified-" + tag)) return;                 // remind once per version
+        SetFlag("notified-" + tag, true);
+        pendingUpdateUrl = string.IsNullOrEmpty(url) ? "https://github.com/aningako/chats/releases/latest" : url;
+        tray.ShowBalloonTip(8000, "Chats " + tag.TrimStart('v') + " is available", "Click here to download it.", ToolTipIcon.None);
+      } else if (manual) tray.ShowBalloonTip(4000, "Chats", "You're up to date (" + App.Version + ").", ToolTipIcon.None);
+    }
+
     bool BlurOn {
       get { return !File.Exists(Path.Combine(App.DataDir, "blur-off")); }
       set { var f = Path.Combine(App.DataDir, "blur-off"); if (value) File.Delete(f); else File.WriteAllText(f, "off"); }
@@ -262,28 +336,49 @@ namespace Chats {
     // ---------- tray, window ----------
     void BuildTray() {
       var menu = new ContextMenuStrip();
-      menu.Items.Add("Open Chats", null, (s, e) => ShowMain());
+      menu.Items.Add("Open Chats (Ctrl+Alt+C)", null, (s, e) => ShowMain());
       soundsItem.Checked = SoundsOn;
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
       blurItem.Checked = BlurOn;
       blurItem.Click += (s, e) => { BlurOn = !BlurOn; blurItem.Checked = BlurOn; ApplyBlur(); };
       menu.Items.Add(blurItem);
+      var prevItem = new ToolStripMenuItem("Show message text in notifications") { Checked = ShowPreviews };
+      prevItem.Click += (s, e) => { ShowPreviews = !ShowPreviews; prevItem.Checked = ShowPreviews; };
+      menu.Items.Add(prevItem);
+      var quietMenu = new ToolStripMenuItem("Quiet hours");
+      for (int i = 0; i < QuietKeys.Length; i++) {
+        var key = QuietKeys[i]; var it = new ToolStripMenuItem(QuietNames[i]) { Checked = Quiet == key };
+        it.Click += (s, e) => { Quiet = key; foreach (ToolStripMenuItem o in quietMenu.DropDownItems) o.Checked = o == s; };
+        quietMenu.DropDownItems.Add(it);
+      }
+      menu.Items.Add(quietMenu);
+      panicItem.Click += (s, e) => TogglePanic();
+      menu.Items.Add(panicItem);
+      menu.Items.Add(new ToolStripSeparator());
       menu.Items.Add("Reload", null, (s, e) => { if (web.CoreWebView2 != null) web.CoreWebView2.Reload(); });
       menu.Items.Add("Perfect size", null, (s, e) => { ShowMain(); FitToScreen(); });
+      menu.Items.Add("Check for updates", null, (s, e) => CheckUpdates(true));
       menu.Items.Add("About Chats", null, (s, e) => ShowAbout());
       menu.Items.Add(new ToolStripSeparator());
       menu.Items.Add("Quit Chats", null, (s, e) => { quitting = true; Close(); });
       tray.ContextMenuStrip = menu;
       tray.Icon = App.AppIcon(); tray.Text = "Chats"; tray.Visible = true;
       tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMain(); };
-      tray.BalloonTipClicked += (s, e) => ShowMain();
+      tray.BalloonTipClicked += (s, e) => {
+        if (pendingUpdateUrl != null) { OpenInBrowser(pendingUpdateUrl); pendingUpdateUrl = null; } else ShowMain();
+      };
+      updateTimer.Interval = 30 * 1000;                                       // first check 30 s after start, then daily
+      updateTimer.Tick += (s, e) => { updateTimer.Interval = 24 * 60 * 60 * 1000; CheckUpdates(false); };
+      updateTimer.Start();
     }
 
     void ShowMain() {
       Show();
       if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
       Activate(); BringToFront();
+      Native.SetForegroundWindow(Handle);                    // allowed: we just got a hotkey / tray click
+      if (web.CoreWebView2 != null) web.Focus();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e) {
@@ -313,6 +408,10 @@ namespace Chats {
 
     const int SC_FIT = 0xC001, SC_ABOUT = 0xC002;
     protected override void WndProc(ref Message m) {
+      if (m.Msg == 0x0312) {                                 // WM_HOTKEY
+        if ((int)m.WParam == HK_SHOW) ToggleShow(); else if ((int)m.WParam == HK_PANIC) TogglePanic();
+        return;
+      }
       if (m.Msg == 0x112) {                                  // WM_SYSCOMMAND
         int id = (int)m.WParam;
         if (id == SC_FIT) { FitToScreen(); return; }
@@ -393,7 +492,7 @@ namespace Chats {
       y = Line("A lightweight, dark-only Windows app for your Facebook Messenger chats.", 9.5f, FontStyle.Regular, Color.Gainsboro, y);
       y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
       y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
-      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds\nCtrl+Shift+B blur when not focused", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
+      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds\nCtrl+Shift+B blur when not focused\nCtrl+Alt+C show / hide · Ctrl+Alt+X panic (from any app)", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
       y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
       var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };
@@ -422,6 +521,9 @@ namespace Chats {
   static class Native {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, int mods, int vk);
     [DllImport("user32.dll")] public static extern IntPtr GetSystemMenu(IntPtr hWnd, bool revert);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool AppendMenu(IntPtr hMenu, int flags, IntPtr id, string text);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
