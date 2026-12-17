@@ -2,7 +2,7 @@
 
 <h1 align="center">Chats</h1>
 <p align="center">A lightweight, dark-only desktop app for your Facebook Messenger chats.<br>
-<b>macOS</b> · <b>Windows</b> (coming soon)</p>
+<b>macOS</b> · <b>Windows</b></p>
 
 ---
 
@@ -31,15 +31,22 @@ Get the latest version from **[Releases](../../releases/latest)**.
 3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
    If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
 
-### Windows
+### Windows (10 or 11, 64-bit)
 
-Coming soon in the same release.
+1. Download `Chats-windows-setup-v1.0.0.exe` and run it. It installs just for you, so no admin rights are needed.
+2. The installer isn't code-signed. If SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+3. Tick **Start Chats when Windows starts** in the installer if you want it waiting in the tray after every boot.
+
+Prefer no installer? Unzip `Chats-windows-portable-v1.0.0.zip` anywhere and run `Chats.exe`.
+
+Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. On Windows, the close button sends Chats to the tray (next to the clock) so notifications keep coming. Right-click the tray icon to quit.
 
 ## Tips
 
 - **Hide your online status:** in Chats, click **⋯** next to "Chats" → **Preferences** → turn off **Active Status**.
 - **Double sound on new messages?** Turn off **Message sounds** in Messenger's settings and keep the app's chime.
 - **Shortcuts (macOS):** ⌘Q close (keeps notifications) · ⌥⌘Q quit completely · ⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⇧⌘S sounds on/off
+- **Shortcuts (Windows):** close button = hide to tray (keeps notifications) · Ctrl+Q quit completely · Ctrl+Shift+S sounds on/off
 
 ## Build from source
 
