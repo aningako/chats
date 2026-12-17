@@ -1,5 +1,5 @@
 // Chats look: fonts, colours, flowing gradient bubbles and text size on top of Messenger.
-// The app calls window.__chatsTheme(style, size). Styles: hyper | terminal | mono | messenger. Sizes: small | normal | large.
+// The app calls window.__chatsTheme(style, size). Styles: hyper | terminal | mono | console | messenger. Sizes: small | normal | large.
 // Fonts: Inter and JetBrains Mono (SIL Open Font License 1.1, see assets/fonts). Created by aning with the help of Claude.
 (function () {
   if (window.__chatsTheme) return;
@@ -14,6 +14,7 @@
     hyper:    { accent: '#2F6BFF', link: '#7FA2FF', soft: '47,107,255', hot: '#FF2E4D', bubble: '#2F6BFF', grad: 'linear-gradient(170deg,#2F6BFF 15%,#FF2E4D 90%)', font: 'mix' },
     terminal: { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mix' },
     mono:     { accent: '#00C853', link: '#4EE08A', soft: '0,200,83',   hot: '#00C853', bubble: '#0B7A43', grad: null, font: 'mono' },
+    console:  { accent: '#00FF66', link: '#4EE08A', soft: '0,255,102',  hot: '#00FF66', bubble: 'transparent', grad: null, font: 'mono', console: true },
     messenger: null
   };
   const SIZES = { small: 14, normal: 15, large: 17 };
@@ -21,15 +22,75 @@
   try { const saved = JSON.parse(localStorage.getItem('chats-look') || 'null'); if (saved) { if (saved.s in STYLES) style = saved.s; if (saved.z in SIZES) size = saved.z; } } catch (e) {}
 
   // Messenger paints your bubbles with atomic classes whose names change between releases: find them at runtime
-  let sheetCount = -1, bubbleSels = [];
+  let sheetCount = -1, bubbleSels = [], incomingSels = [];
   function bubbleSelectors() {
     if (document.styleSheets.length === sheetCount) return bubbleSels;
-    sheetCount = document.styleSheets.length; const found = new Set();
+    sheetCount = document.styleSheets.length; const out = new Set(), inc = new Set();
     for (const s of document.styleSheets) {
       let rules; try { rules = s.cssRules; } catch (e) { continue; }
-      for (const r of rules) if (r.selectorText && r.style && /--chat-outgoing-message-bubble-background-color/.test(r.style.backgroundColor || '')) found.add(r.selectorText);
+      for (const r of rules) if (r.selectorText && r.style) {
+        const bg = r.style.backgroundColor || '';
+        if (/--chat-outgoing-message-bubble-background-color/.test(bg)) out.add(r.selectorText);
+        else if (/--chat-incoming-message-bubble-background-color/.test(bg)) inc.add(r.selectorText);
+      }
     }
-    bubbleSels = [...found]; return bubbleSels;
+    bubbleSels = [...out]; incomingSels = [...inc]; return bubbleSels;
+  }
+
+  // Console: every message becomes a line in a terminal session. Tag the bubbles and the rows that push yours to the right.
+  const DATE = /^(Today|Yesterday|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b.*\d{1,2}:\d{2}|^\d{1,2}:\d{2}\s?(AM|PM)$/i;
+  function tagLine(b, kind) {
+    b.dataset.chatsMsg = kind;
+    let e = b.parentElement;
+    for (let i = 0; i < 12 && e && e.getAttribute('role') !== 'row' && e.getAttribute('role') !== 'grid'; i++, e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.flexDirection === 'row-reverse') e.dataset.chatsRev = '1';
+      if (/end/.test(cs.alignItems)) e.dataset.chatsEnd = '1';
+    }
+  }
+  function tagConsole() {
+    const main = document.querySelector('[role=main]'); if (!main) return;
+    bubbleSelectors();
+    if (bubbleSels.length) for (const b of main.querySelectorAll(bubbleSels.join(','))) if (!b.dataset.chatsMsg) tagLine(b, 'out');
+    if (incomingSels.length) for (const b of main.querySelectorAll(incomingSels.join(','))) if (!b.dataset.chatsMsg) tagLine(b, 'in');
+    for (const sp of main.querySelectorAll('span:not([data-chats-sep])')) {
+      if (sp.children.length || sp.closest('[data-chats-msg]')) continue;
+      if (DATE.test(sp.textContent.trim())) sp.dataset.chatsSep = '1';
+    }
+  }
+  let consoleObs = null, consoleTimer = 0;
+  function watchConsole(on) {
+    if (on && !consoleObs && document.body) {
+      tagConsole();
+      consoleObs = new MutationObserver(() => { clearTimeout(consoleTimer); consoleTimer = setTimeout(tagConsole, 150); });
+      consoleObs.observe(document.body, { childList: true, subtree: true });
+    } else if (!on && consoleObs) { consoleObs.disconnect(); consoleObs = null; }
+  }
+  function consoleCss() {
+    const G = '#00FF66', BG = '#050806', DIM = '#6F8A7B';
+    return '*{--messenger-card-background:' + BG + ' !important;--card-background:' + BG + ' !important;--surface-background:' + BG + ' !important;' +
+      '--web-wash:#000 !important;--wash:#000 !important;--comment-background:#0B100D !important;--input-background:#0B100D !important;' +
+      '--messenger-reply-background:#0B100D !important;--chat-incoming-message-bubble-background-color:transparent !important;' +
+      '--chat-replied-message-background-color:transparent !important;--mwp-header-button-color:' + G + ' !important;' +
+      '--chat-composer-button-color:' + G + ' !important;--chat-composer-caret-color:' + G + ' !important;--chat-composer-accent-color:' + G + ' !important;' +
+      '--mwp-primary-theme-color:' + G + ' !important;--chat-outgoing-message-background-gradient:none !important}' +
+      // chats with a Messenger theme paint a gradient behind your bubbles: switch it off
+      "[style*='--chat-outgoing-message-background-gradient']{background-image:none !important}" +
+      '[data-chats-rev]{flex-direction:row !important}[data-chats-end]{align-items:flex-start !important}' +
+      'html body [data-chats-msg]{background:none !important;border-radius:0 !important;padding:1px 0 !important;max-width:none !important}' +
+      'html body [data-chats-msg],html body [data-chats-msg] *{line-height:1.5 !important}' +
+      "html body [data-chats-msg=out],html body [data-chats-msg=out] *{color:" + G + " !important;text-shadow:0 0 6px rgba(0,255,102,.35)}" +
+      'html body [data-chats-msg=in],html body [data-chats-msg=in] *{color:#D7E3DC !important}' +
+      "[data-chats-msg] div[dir=auto]::before{font-weight:700}" +
+      "[data-chats-msg=out] div[dir=auto]::before{content:'> ';color:" + G + "}" +
+      "[data-chats-msg=in] div[dir=auto]::before{content:'< ';color:" + DIM + "}" +
+      "html body [data-chats-sep]{color:" + DIM + " !important}[data-chats-sep]::before{content:'── '}[data-chats-sep]::after{content:' ──'}" +
+      // the message box is a shell prompt
+      "[role=main] [role=textbox][contenteditable=true]+[aria-hidden=true]{display:none !important}" +
+      "[role=main] [role=textbox][contenteditable=true]::before{content:'me@chats:~$\\00a0';float:left;color:" + G + ";font-weight:700}" +
+      "html body [role=main] [role=textbox][contenteditable=true],html body [role=main] [role=textbox][contenteditable=true] *{color:" + G + " !important;caret-color:" + G + "}" +
+      // CRT scanlines over the chat
+      "[role=main]::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}";
   }
   function css() {
     let out = '';
@@ -52,6 +113,7 @@
     out += "html body :is(h1,h2,h3,[role=heading]),html body :is(h1,h2,h3,[role=heading]) *," +
            "html body [role=navigation] a[href*='/t/'] div>span[dir=auto],html body [role=navigation] a[href*='/t/'] div>span[dir=auto] *," +
            'html body abbr,html body abbr *{font-family:' + MONO + ' !important;letter-spacing:-.3px}';
+    if (t.console) out += consoleCss();
     if (t.grad) {
       const sels = bubbleSelectors();
       // fixed to the window: the colour follows where a bubble is on screen (blue at the top, red at the bottom)
@@ -63,6 +125,7 @@
   let last = null;
   function render() {
     const c = css(); if (c !== last) { st.textContent = c; last = c; }
+    watchConsole(!!(STYLES[style] && STYLES[style].console));
     if (document.head && st.parentNode !== document.head) document.head.appendChild(st);
   }
   window.__chatsTheme = function (s, z) {

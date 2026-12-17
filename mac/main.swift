@@ -255,8 +255,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook() } }
 
   // ---------- look: style + text size (assets/theme.js) ----------
-  static let styleKeys = ["hyper", "terminal", "mono", "messenger"]
-  static let styleNames = ["Hyper (Blue–Red Gradient)", "Terminal (Green)", "Full Mono (Green)", "Messenger Default"]
+  static let styleKeys = ["hyper", "terminal", "mono", "console", "messenger"]
+  static let styleNames = ["Hyper (Blue–Red Gradient)", "Terminal (Green)", "Full Mono (Green)", "Console (Chat Terminal)", "Messenger Default"]
   static let sizeKeys = ["small", "normal", "large"]
   static let sizeNames = ["Small", "Normal", "Large"]
   var look: String {

@@ -20,12 +20,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -249,8 +249,8 @@ namespace Chats {
     }
 
     // ---------- look: style + text size (assets/theme.js) ----------
-    static readonly string[] StyleKeys = { "hyper", "terminal", "mono", "messenger" };
-    static readonly string[] StyleNames = { "Hyper (blue-red gradient)", "Terminal (green)", "Full mono (green)", "Messenger default" };
+    static readonly string[] StyleKeys = { "hyper", "terminal", "mono", "console", "messenger" };
+    static readonly string[] StyleNames = { "Hyper (blue-red gradient)", "Terminal (green)", "Full mono (green)", "Console (chat terminal)", "Messenger default" };
     static readonly string[] SizeKeys = { "small", "normal", "large" };
     static readonly string[] SizeNames = { "Small", "Normal", "Large" };
     static string Setting(string file, string[] keys, string def) {
