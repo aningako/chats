@@ -20,12 +20,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyFileVersion("1.1.1.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.1.0";
+    public const string Version = "1.1.1";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
     [STAThread]
@@ -203,7 +203,7 @@ namespace Chats {
         Received();
         if (!ShowPreviews) body = "New message";              // privacy: sender only, no message text
         pendingUpdateUrl = null;
-        tray.ShowBalloonTip(5000, string.IsNullOrEmpty(title) ? "New message" : title, string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
+        Balloon(5000, string.IsNullOrEmpty(title) ? "New message" : title, string.IsNullOrEmpty(body) ? " " : body, ToolTipIcon.None);
       }
     }
 
@@ -259,6 +259,23 @@ namespace Chats {
       if (front) Hide(); else ShowMain();
     }
 
+    // Tray pop-up WITHOUT Windows' own notification ding (NIIF_NOSOUND): the app plays its own chime, or none
+    void Balloon(int ms, string title, string text, ToolTipIcon icon) {
+      try {
+        var f = typeof(NotifyIcon).GetField("window", BindingFlags.NonPublic | BindingFlags.Instance);
+        var idf = typeof(NotifyIcon).GetField("id", BindingFlags.NonPublic | BindingFlags.Instance);
+        var win = (NativeWindow)f.GetValue(tray);
+        var d = new Native.NOTIFYICONDATA();
+        d.cbSize = Marshal.SizeOf(typeof(Native.NOTIFYICONDATA));
+        d.hWnd = win.Handle; d.uID = (int)idf.GetValue(tray);
+        d.uFlags = 0x10;                                       // NIF_INFO
+        d.szInfo = text; d.szInfoTitle = title; d.uTimeoutOrVersion = ms;
+        d.dwInfoFlags = 0x10;                                  // NIIF_NONE | NIIF_NOSOUND
+        if (Native.Shell_NotifyIcon(1, ref d)) return;         // NIM_MODIFY
+      } catch { }
+      tray.ShowBalloonTip(ms, title, text, icon);              // fallback (with the system sound)
+    }
+
     // ---------- update check: GitHub latest release, once a day ----------
     string pendingUpdateUrl;
     readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
@@ -277,14 +294,14 @@ namespace Chats {
           wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
           json = await wc.DownloadStringTaskAsync("https://api.github.com/repos/aningako/chats/releases/latest");
         }
-      } catch { if (manual) tray.ShowBalloonTip(4000, "Chats", "Couldn't check for updates right now.", ToolTipIcon.None); return; }
+      } catch { if (manual) Balloon(4000, "Chats", "Couldn't check for updates right now.", ToolTipIcon.None); return; }
       var tag = Json.Str(json, "tag_name"); var url = Json.Str(json, "html_url");
       if (Newer(tag, App.Version)) {
         if (!manual && Flag("notified-" + tag)) return;                 // remind once per version
         SetFlag("notified-" + tag, true);
         pendingUpdateUrl = string.IsNullOrEmpty(url) ? "https://github.com/aningako/chats/releases/latest" : url;
-        tray.ShowBalloonTip(8000, "Chats " + tag.TrimStart('v') + " is available", "Click here to download it.", ToolTipIcon.None);
-      } else if (manual) tray.ShowBalloonTip(4000, "Chats", "You're up to date (" + App.Version + ").", ToolTipIcon.None);
+        Balloon(8000, "Chats " + tag.TrimStart('v') + " is available", "Click here to download it.", ToolTipIcon.None);
+      } else if (manual) Balloon(4000, "Chats", "You're up to date (" + App.Version + ").", ToolTipIcon.None);
     }
 
     bool BlurOn {
@@ -519,6 +536,17 @@ namespace Chats {
   }
 
   static class Native {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct NOTIFYICONDATA {
+      public int cbSize; public IntPtr hWnd; public int uID; public int uFlags; public int uCallbackMessage; public IntPtr hIcon;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+      public int dwState; public int dwStateMask;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+      public int uTimeoutOrVersion;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
+      public int dwInfoFlags; public Guid guidItem; public IntPtr hBalloonIcon;
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIcon(int msg, ref NOTIFYICONDATA data);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

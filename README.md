@@ -26,18 +26,18 @@ Get the latest version from **[Releases](../../releases/latest)**.
 
 ### macOS (12 Monterey or newer, Intel and Apple Silicon)
 
-1. Download `Chats-mac-v1.1.0.zip` and unzip it.
+1. Download `Chats-mac-v1.1.1.zip` and unzip it.
 2. Drag **Chats.app** into your **Applications** folder.
 3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
    If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
 
 ### Windows (10 or 11, 64-bit)
 
-1. Download `Chats-windows-setup-v1.1.0.exe` and run it. It installs just for you, so no admin rights are needed.
+1. Download `Chats-windows-setup-v1.1.1.exe` and run it. It installs just for you, so no admin rights are needed.
 2. The installer isn't code-signed. If SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 3. Tick **Start Chats when Windows starts** in the installer if you want it waiting in the tray after every boot.
 
-Prefer no installer? Unzip `Chats-windows-portable-v1.1.0.zip` anywhere and run `Chats.exe`.
+Prefer no installer? Unzip `Chats-windows-portable-v1.1.1.zip` anywhere and run `Chats.exe`.
 
 Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. On Windows, the close button sends Chats to the tray (next to the clock) so notifications keep coming. Right-click the tray icon to quit.
 
