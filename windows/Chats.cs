@@ -616,7 +616,10 @@ namespace Chats {
       var box = new TextBox { Location = new Point(P(170), y), Size = new Size(P(200), P(26)), ReadOnly = true, ShortcutsEnabled = false,
         BackColor = Color.FromArgb(32, 35, 42), ForeColor = Color.FromArgb(0, 255, 102), Tag = val, Text = val == "" ? "Not set" : val, Cursor = Cursors.Hand };
       box.KeyDown += (s, e) => Record(box, e);
-      box.GotFocus += (s, e) => { if ((box.Tag as string ?? "") == "") box.Text = "Press keys…"; };
+      box.GotFocus += (s, e) => {
+        if ((box.Tag as string ?? "") == "") box.Text = "Press keys…";
+        box.BeginInvoke((Action)(() => { box.SelectionStart = box.Text.Length; box.SelectionLength = 0; }));   // no blue select-all
+      };
       box.LostFocus += (s, e) => { var v = box.Tag as string ?? ""; box.Text = v == "" ? "Not set" : v; };
       Controls.Add(box);
       var clear = new Button { Text = "Clear", FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(40, 44, 52),
