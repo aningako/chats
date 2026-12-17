@@ -154,7 +154,6 @@
   }
   // Focus: with a chat open the chat list shrinks to a strip of pictures; hover the strip to slide the full list out
   const NAV = "[role=navigation]:has(a[href*='/t/'])";
-  let focus = true; try { focus = localStorage.getItem('chats-focus') !== 'off'; } catch (e) {}
   const FOCUS_CSS =
     'html.chats-focus ' + NAV + '{flex:0 0 80px !important;width:80px !important;min-width:80px !important;overflow:visible !important;z-index:20}' +
     'html.chats-focus ' + NAV + '>*{width:360px !important;min-width:360px !important;clip-path:inset(0 280px 0 0);transition:clip-path .16s ease,box-shadow .16s ease}' +
@@ -166,11 +165,10 @@
     let e = link; while (e && e.parentElement && e.parentElement !== nav) { const p = e.parentElement; for (const sib of p.children) { if (sib === e) break; sib.dataset.chatsNavhead = '1'; } e = p; }
   }
   function syncFocus() {
-    const on = focus && /\/t\//.test(location.pathname) && innerWidth >= 560;
+    const on = /\/t\//.test(location.pathname) && innerWidth >= 560;
     document.documentElement.classList.toggle('chats-focus', on); if (on) tagNavHead();
   }
   setInterval(syncFocus, 400);
-  window.__chatsFocus = function (on) { focus = !!on; try { localStorage.setItem('chats-focus', on ? 'on' : 'off'); } catch (e) {} syncFocus(); };
 
   const st = document.createElement('style'); st.id = 'chats-theme';
   let last = null;
