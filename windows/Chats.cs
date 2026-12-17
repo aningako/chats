@@ -57,6 +57,8 @@ namespace Chats {
     readonly WebView2 web = new WebView2();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ToolStripMenuItem soundsItem = new ToolStripMenuItem("Sounds");
+    readonly ToolStripMenuItem blurItem = new ToolStripMenuItem("Blur when not focused");
+    bool focused;
     readonly SoundPlayer sndReceive, sndSend;
     readonly bool startHidden;
     bool quitting;
@@ -116,12 +118,14 @@ namespace Chats {
       core.Settings.AreDevToolsEnabled = false;
       core.Settings.IsGeneralAutofillEnabled = true;
       core.Settings.IsPasswordAutosaveEnabled = true;
-      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js" })
+      foreach (var js in new[] { "bridge.js", "chatonly.js", "dark.js", "send.js", "blur.js" })
         await core.AddScriptToExecuteOnDocumentCreatedAsync(App.ResText(js));
       core.WebMessageReceived += OnMessage;
       core.NavigationStarting += OnNavigating;
       core.NewWindowRequested += OnNewWindow;
       core.PermissionRequested += OnPermission;
+      core.NavigationCompleted += (s, e) => ApplyBlur();
+      core.DOMContentLoaded += (s, e) => ApplyBlur();
       core.DocumentTitleChanged += (s, e) => UpdateBadge(core.DocumentTitle);
       core.Navigate(ChatHome);
     }
@@ -209,6 +213,19 @@ namespace Chats {
       get { return !File.Exists(Path.Combine(App.DataDir, "sounds-off")); }
       set { var f = Path.Combine(App.DataDir, "sounds-off"); if (value) File.Delete(f); else File.WriteAllText(f, "off"); }
     }
+    bool BlurOn {
+      get { return !File.Exists(Path.Combine(App.DataDir, "blur-off")); }
+      set { var f = Path.Combine(App.DataDir, "blur-off"); if (value) File.Delete(f); else File.WriteAllText(f, "off"); }
+    }
+    // Privacy blur: chats are blurred whenever this window isn't the focused one
+    void ApplyBlur() {
+      if (web.CoreWebView2 == null) return;
+      bool on = BlurOn && !focused;
+      try { web.CoreWebView2.ExecuteScriptAsync("document.documentElement.classList.toggle('chats-blur'," + (on ? "true" : "false") + ")"); } catch { }
+    }
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); focused = true; ApplyBlur(); }
+    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); focused = false; ApplyBlur(); }
+
     void Play(SoundPlayer p) { if (SoundsOn) try { p.Play(); } catch { } }
 
     // ---------- unread badge from the page title, e.g. "(3) Messenger" ----------
@@ -249,6 +266,9 @@ namespace Chats {
       soundsItem.Checked = SoundsOn;
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
+      blurItem.Checked = BlurOn;
+      blurItem.Click += (s, e) => { BlurOn = !BlurOn; blurItem.Checked = BlurOn; ApplyBlur(); };
+      menu.Items.Add(blurItem);
       menu.Items.Add("Reload", null, (s, e) => { if (web.CoreWebView2 != null) web.CoreWebView2.Reload(); });
       menu.Items.Add("Perfect size", null, (s, e) => { ShowMain(); FitToScreen(); });
       menu.Items.Add("About Chats", null, (s, e) => ShowAbout());
@@ -275,6 +295,7 @@ namespace Chats {
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData) {
       if (keyData == (Keys.Control | Keys.Shift | Keys.S)) { soundsItem.PerformClick(); return true; }
+      if (keyData == (Keys.Control | Keys.Shift | Keys.B)) { blurItem.PerformClick(); return true; }
       if (keyData == (Keys.Control | Keys.Q)) { quitting = true; Close(); return true; }
       if (keyData == (Keys.Control | Keys.D0) || keyData == (Keys.Control | Keys.NumPad0)) { FitToScreen(); return true; }
       return base.ProcessCmdKey(ref msg, keyData);
@@ -372,7 +393,7 @@ namespace Chats {
       y = Line("A lightweight, dark-only Windows app for your Facebook Messenger chats.", 9.5f, FontStyle.Regular, Color.Gainsboro, y);
       y = Line("WebView2 (Edge engine built into Windows) · no bundled browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
       y = Line("Stays logged in · notifications · taskbar unread badge\nPhotos, files and calls · links open in your browser", 8.5f, FontStyle.Regular, Color.Gray, y) + P(6);
-      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
+      y = Line("Close the window to keep it in the tray · Ctrl+Q to quit\nCtrl+R reload · Ctrl+0 perfect size · Ctrl+Shift+S sounds\nCtrl+Shift+B blur when not focused", 8.5f, FontStyle.Regular, Color.DimGray, y) + P(10);
       y = Line("Created by aning with the help of Claude", 9.5f, FontStyle.Bold, Color.FromArgb(0, 255, 102), y);
       y = Line("Not affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 7.5f, FontStyle.Regular, Color.DimGray, y + P(4));
       var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.FromArgb(40, 44, 52), Size = new Size(P(80), P(28)), Location = new Point(P(170), Math.Max(P(360), y + P(16))) };

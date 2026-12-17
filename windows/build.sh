@@ -30,7 +30,7 @@ cd "$WIN"
 "$CSC" /nologo /target:winexe /optimize+ /platform:x64 /out:out\\Chats.exe /win32icon:chats.ico \
   /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll \
   /resource:bridge.js /resource:chatonly.js /resource:dark.js /resource:send.js \
-  /resource:receive.wav /resource:send.wav /resource:icon-256.png Chats.cs
+  /resource:blur.js /resource:receive.wav /resource:send.wav /resource:icon-256.png Chats.cs
 "$ISCC" /Q chats.iss
 mkdir -p dist; (cd out && zip -q -r "../dist/Chats-windows-portable-v$VER.zip" .)
 ls -la dist
