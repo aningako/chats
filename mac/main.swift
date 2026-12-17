@@ -4,6 +4,9 @@
 import Cocoa
 import WebKit
 import UserNotifications
+import Carbon
+
+let VERSION = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
 
 let HOME = URL(string: "https://www.facebook.com/messages/")!   // Messenger web now lives here; FB login shows if signed out
 let INTERNAL = ["messenger.com", "facebook.com", "fbcdn.net", "fbsbx.com", "facebook.net", "fb.com", "fb.me"]
@@ -157,6 +160,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func play(_ s: NSSound?) { guard soundsOn, let s = s else { return }; s.stop(); s.play() }
   // Incoming: chime (debounced so a notification + the unread bump don't double up), bounce the Dock if in background
   func received() {
+    if muted { return }
     if Date().timeIntervalSince(lastReceive) < 1.5 { return }
     lastReceive = Date()
     play(sndReceive)
@@ -171,6 +175,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     cfg.userContentController.addUserScript(WKUserScript(source: darkJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     cfg.userContentController.addUserScript(WKUserScript(source: sendJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     cfg.userContentController.addUserScript(WKUserScript(source: blurJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    if let u = Bundle.main.url(forResource: "panic", withExtension: "js"), let js = try? String(contentsOf: u) {
+      cfg.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
     cfg.userContentController.add(self, name: "notify")
     cfg.userContentController.add(self, name: "sent")
     cfg.userContentController.add(self, name: "open")
@@ -205,6 +212,11 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     UNUserNotificationCenter.current().delegate = self
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     web.load(URLRequest(url: HOME))
+    setupHotkeys()
+    Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in      // update check: 30 s after start, then daily
+      self?.checkUpdates(manual: false)
+      Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { _ in self?.checkUpdates(manual: false) }
+    }
     if !startHidden { NSApp.activate(ignoringOtherApps: true) }
   }
 
@@ -237,8 +249,121 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
   func windowDidBecomeKey(_ n: Notification) { applyBlur() }
   func windowDidResignKey(_ n: Notification) { applyBlur() }
-  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur() } }
+  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic() } }
+
+  // ---------- notification privacy, quiet hours, panic ----------
+  var showPreviews: Bool {                                   // default: sender only, no message text
+    get { UserDefaults.standard.bool(forKey: "showPreviews") }
+    set { UserDefaults.standard.set(newValue, forKey: "showPreviews") }
+  }
+  static let quietKeys = ["off", "night", "work", "always"]
+  static let quietNames = ["Off", "Night (10 PM – 7 AM)", "Work Hours (Mon–Fri 8 AM – 5 PM)", "Always (until turned off)"]
+  var quiet: String {
+    get { let v = UserDefaults.standard.string(forKey: "quiet") ?? "off"; return Delegate.quietKeys.contains(v) ? v : "off" }
+    set { UserDefaults.standard.set(newValue, forKey: "quiet") }
+  }
+  func quietNow() -> Bool {
+    let c = Calendar.current.dateComponents([.hour, .weekday], from: Date()), h = c.hour ?? 0, wd = c.weekday ?? 1
+    switch quiet {
+    case "always": return true
+    case "night": return h >= 22 || h < 7
+    case "work": return wd != 1 && wd != 7 && h >= 8 && h < 17
+    default: return false
+    }
+  }
+  var panic = false
+  var muted: Bool { panic || quietNow() }
+  var panicMenuItem: NSMenuItem?
+  @objc func togglePanic() { panic.toggle(); panicMenuItem?.state = panic ? .on : .off; applyPanic() }
+  func applyPanic() { web.evaluateJavaScript("window.__chatsPanic && window.__chatsPanic(\(panic))", completionHandler: nil) }
+  @objc func togglePreviews(_ i: NSMenuItem) { showPreviews.toggle(); i.state = showPreviews ? .on : .off }
+  @objc func setQuiet(_ i: NSMenuItem) {
+    quiet = Delegate.quietKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }
+  }
+
+  // ---------- global hotkeys: ⌃⌥C show / hide, ⌃⌥X panic (Carbon, no extra permission needed) ----------
+  var hotKeyRefs: [EventHotKeyRef?] = []
+  func setupHotkeys() {
+    var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    InstallEventHandler(GetApplicationEventTarget(), { _, ev, _ in
+      var hk = EventHotKeyID()
+      GetEventParameter(ev, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                        MemoryLayout<EventHotKeyID>.size, nil, &hk)
+      let id = hk.id
+      DispatchQueue.main.async { (NSApp.delegate as? Delegate)?.hotKey(id) }
+      return noErr
+    }, 1, &spec, nil, nil)
+    for (id, key) in [(UInt32(1), kVK_ANSI_C), (UInt32(2), kVK_ANSI_X)] {
+      var ref: EventHotKeyRef?
+      RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey), EventHotKeyID(signature: OSType(0x43485453), id: id),
+                          GetApplicationEventTarget(), 0, &ref)
+      hotKeyRefs.append(ref)
+    }
+  }
+  func hotKey(_ id: UInt32) {
+    if id == 2 { togglePanic(); return }
+    if NSApp.isActive && window.isVisible && window.isKeyWindow { window.orderOut(nil); NSApp.hide(nil) }
+    else { showMain() }
+  }
+
+  // ---------- update check: GitHub latest release ----------
+  func newer(_ a: String, _ b: String) -> Bool {
+    func parts(_ s: String) -> [Int] {
+      s.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 } + [0, 0, 0]
+    }
+    let x = parts(a), y = parts(b)
+    for i in 0..<3 where x[i] != y[i] { return x[i] > y[i] }
+    return false
+  }
+  @objc func checkUpdatesNow() { checkUpdates(manual: true) }
+  func checkUpdates(manual: Bool) {
+    var req = URLRequest(url: URL(string: "https://api.github.com/repos/aningako/chats/releases/latest")!)
+    req.setValue("Chats/\(VERSION)", forHTTPHeaderField: "User-Agent")
+    req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+    URLSession.shared.dataTask(with: req) { data, _, _ in
+      DispatchQueue.main.async {
+        guard let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let tag = j["tag_name"] as? String else {
+          if manual { self.alert("Couldn't check for updates right now.", "") }; return
+        }
+        let url = j["html_url"] as? String ?? "https://github.com/aningako/chats/releases/latest"
+        let ver = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        if self.newer(tag, VERSION) {
+          if manual {
+            let a = NSAlert(); a.messageText = "Chats \(ver) is available"; a.informativeText = "You have \(VERSION)."
+            a.addButton(withTitle: "Download"); a.addButton(withTitle: "Later")
+            NSApp.activate(ignoringOtherApps: true)
+            if a.runModal() == .alertFirstButtonReturn, let u = URL(string: url) { NSWorkspace.shared.open(u) }
+            return
+          }
+          let key = "notified-" + tag
+          if UserDefaults.standard.bool(forKey: key) { return }              // remind once per version
+          UserDefaults.standard.set(true, forKey: key)
+          let c = UNMutableNotificationContent()
+          c.title = "Chats \(ver) is available"; c.body = "Click to download it."; c.userInfo = ["url": url]
+          UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "update-" + tag, content: c, trigger: nil))
+        } else if manual { self.alert("You're up to date", "Chats \(VERSION) is the latest version.") }
+      }
+    }.resume()
+  }
+  func alert(_ title: String, _ text: String) {
+    let a = NSAlert(); a.messageText = title; a.informativeText = text; NSApp.activate(ignoringOtherApps: true); a.runModal()
+  }
   @objc func toggleBlur(_ i: NSMenuItem) { blurOn.toggle(); i.state = blurOn ? .on : .off; applyBlur() }
+  func previewsItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Show Message Text in Notifications", action: #selector(togglePreviews(_:)), keyEquivalent: "")
+    i.state = showPreviews ? .on : .off; return i
+  }
+  func quietItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Quiet Hours", action: nil, keyEquivalent: ""); let m = NSMenu(title: "Quiet Hours")
+    for (n, name) in Delegate.quietNames.enumerated() {
+      let o = NSMenuItem(title: name, action: #selector(setQuiet(_:)), keyEquivalent: ""); o.tag = n
+      o.state = Delegate.quietKeys[n] == quiet ? .on : .off; m.addItem(o)
+    }
+    i.submenu = m; return i
+  }
+  func panicItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Panic Mode (⌃⌥X)", action: #selector(togglePanic), keyEquivalent: ""); panicMenuItem = i; return i
+  }
   func blurItem() -> NSMenuItem {
     let i = NSMenuItem(title: "Blur When Not Focused", action: #selector(toggleBlur(_:)), keyEquivalent: "b")
     i.keyEquivalentModifierMask = [.command, .shift]; i.state = blurOn ? .on : .off; return i
@@ -285,17 +410,19 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if m.name == "open", let s = m.body as? String, let u = URL(string: s), u.scheme?.hasPrefix("http") == true { NSWorkspace.shared.open(u); return }
     guard m.name == "notify", let d = m.body as? [String: Any] else { return }
     if NSApp.isActive && window.isVisible { received(); return }   // you're looking at it: chime only
+    if muted { return }                                             // quiet hours / panic: badge only
     let chimeAlreadyPlayed = Date().timeIntervalSince(lastReceive) < 1.5    // unread bump got there first
     lastReceive = Date()
     if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     let c = UNMutableNotificationContent()
-    c.title = d["title"] as? String ?? "New message"; c.body = d["body"] as? String ?? ""
+    c.title = d["title"] as? String ?? "New message"; c.body = showPreviews ? (d["body"] as? String ?? "") : "New message"
     c.sound = soundsOn && !chimeAlreadyPlayed ? UNNotificationSound(named: UNNotificationSoundName("receive.wav")) : nil
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
   }
   func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
                               withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) { h([.banner, .sound]) }
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) {
+    if let s = r.notification.request.content.userInfo["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u); h(); return }
     window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); h()
   }
 
@@ -368,7 +495,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   @objc func zoomIn() { web.pageZoom = min(2, web.pageZoom + 0.1) }
   @objc func zoomOut() { web.pageZoom = max(0.6, web.pageZoom - 0.1) }
   @objc func zoomReset() { web.pageZoom = 1 }
-  @objc func showMain() { window.makeKeyAndOrderFront(nil) }
+  @objc func showMain() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
 
   @objc func showAbout() {
     let body = NSMutableParagraphStyle(); body.alignment = .center; body.paragraphSpacing = 6
@@ -381,10 +508,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size · ⇧⌘B blur when not focused\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size · ⇧⌘B blur when not focused\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
-    NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: "1.0.0", .version: ""])
+    NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: VERSION, .version: ""])
     NSApp.activate(ignoringOtherApps: true)
   }
 
@@ -404,7 +531,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     func item(_ t: String, _ s: Selector?, _ k: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
       let i = NSMenuItem(title: t, action: s, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
     }
-    sub("Chats", [item("About Chats", #selector(showAbout), ""), .separator(), item("Hide Chats", #selector(NSApplication.hide(_:)), "h"),
+    sub("Chats", [item("About Chats", #selector(showAbout), ""), item("Check for Updates…", #selector(checkUpdatesNow), ""), .separator(), item("Hide Chats", #selector(NSApplication.hide(_:)), "h"),
                   item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
                   .separator(), loginItem(), .separator(),
                   item("Close Chats (keeps notifications)", #selector(softQuit), "q"),
@@ -413,7 +540,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem()])
+                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem(), previewsItem(), quietItem(), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
                    item("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
                    item("Close", #selector(NSWindow.performClose(_:)), "w")])

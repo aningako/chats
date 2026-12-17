@@ -3,7 +3,7 @@
 set -e; cd "$(dirname "$0")"
 APP=build/Chats.app; rm -rf build; mkdir -p $APP/Contents/{MacOS,Resources}
 swift icon.swift && mv icon-1024.png ../assets/icon-1024.png
-swift gen-sounds.swift && cp receive.wav send.wav ../assets/ && mv receive.wav send.wav $APP/Contents/Resources/
+swift gen-sounds.swift && cp receive.wav send.wav ../assets/ && mv receive.wav send.wav $APP/Contents/Resources/ && cp ../assets/panic.js $APP/Contents/Resources/
 mkdir -p build/Chats.iconset
 for s in 16 32 128 256 512; do
   sips -z $s $s ../assets/icon-1024.png --out build/Chats.iconset/icon_${s}x${s}.png >/dev/null
@@ -24,8 +24,8 @@ cat > $APP/Contents/Info.plist <<PL
   <key>CFBundleExecutable</key><string>Chats</string>
   <key>CFBundleIconFile</key><string>Chats</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1.1.0</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCameraUsageDescription</key><string>For video calls.</string>
