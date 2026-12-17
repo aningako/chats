@@ -97,7 +97,8 @@ let chatOnlyJS = """
 (function () {
   if (!/(^|\\.)facebook\\.com$/.test(location.hostname)) return;
   const st = document.createElement('style');
-  st.textContent = ':root{--header-height:0px !important}' +
+  // FB theme classes (.__fb-dark-mode) set --header-height again: zero it everywhere, no page-level scrollbar
+  st.textContent = '*{--header-height:0px !important}html:root{overflow:hidden !important;scrollbar-width:none !important}' +
     'div[role="banner"]{display:none !important}' +
     'div[role="main"],div[role="navigation"]{top:0 !important}';
   (document.head || document.documentElement).appendChild(st);
