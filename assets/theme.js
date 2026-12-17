@@ -57,6 +57,20 @@
       if (sp.children.length || sp.closest('[data-chats-msg]')) continue;
       if (DATE.test(sp.textContent.trim())) sp.dataset.chatsSep = '1';
     }
+    // the message bar: the strip that holds the box and its buttons
+    const tb = main.querySelector('[role=textbox][contenteditable=true]');
+    if (tb && !tb.closest('[data-chats-bar]')) {
+      const mw = main.getBoundingClientRect().width; let e = tb, pill = null;
+      for (let i = 0; i < 10 && e && e !== main; i++, e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (!pill && parseFloat(cs.borderRadius) >= 12) pill = e;
+        if (e.getBoundingClientRect().width > mw - 60 && e.querySelectorAll('[role=button]').length >= 2) {
+          e.dataset.chatsBar = '1'; if (pill) pill.dataset.chatsInput = '1';
+          for (const k of e.children) if (!k.contains(tb)) k.dataset.chatsTools = '1';
+          break;
+        }
+      }
+    }
   }
   let consoleObs = null, consoleTimer = 0;
   function watchConsole(on) {
@@ -100,11 +114,17 @@
       "[role=main] [role=textbox][contenteditable=true]+[aria-hidden=true]{display:none !important}" +
       "[role=main] [role=textbox][contenteditable=true]::before{content:'me@chats:~$\\00a0';float:left;color:" + G + ";font-weight:700}" +
       "html body [role=main] [role=textbox][contenteditable=true],html body [role=main] [role=textbox][contenteditable=true] *{color:" + G + " !important;caret-color:" + G + "}" +
+      // bare prompt: no box, a thin line on top, the buttons slide in only when you hover the bar
+      "html body [data-chats-bar]{padding:4px 0 !important;border-top:1px solid rgba(0,255,102,.16) !important;background:" + BG + " !important}" +
+      'html body [data-chats-input]{background:transparent !important;border-radius:0 !important}' +
+      '[data-chats-tools]{max-width:0 !important;overflow:hidden !important;opacity:0;transition:max-width .18s ease,opacity .18s ease}' +
+      '[data-chats-bar]:hover [data-chats-tools]{max-width:260px !important;opacity:1}' +
+      '[data-chats-input] [role=button]{opacity:0;transition:opacity .18s ease}[data-chats-bar]:hover [data-chats-input] [role=button]{opacity:1}' +
       // CRT scanlines over the chat
       "[role=main]::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}";
   }
   function css() {
-    let out = '';
+    let out = FOCUS_CSS;
     if (size !== 'normal') out += 'html{font-size:' + (16 * SIZES[size] / 15).toFixed(2) + 'px !important}';
     const t = STYLES[style]; if (!t) return out;
     const body = t.font === 'mono' ? MONO : SANS;
@@ -132,6 +152,26 @@
     }
     return out;
   }
+  // Focus: with a chat open the chat list shrinks to a strip of pictures; hover the strip to slide the full list out
+  const NAV = "[role=navigation]:has(a[href*='/t/'])";
+  let focus = true; try { focus = localStorage.getItem('chats-focus') !== 'off'; } catch (e) {}
+  const FOCUS_CSS =
+    'html.chats-focus ' + NAV + '{flex:0 0 80px !important;width:80px !important;min-width:80px !important;overflow:visible !important;z-index:20}' +
+    'html.chats-focus ' + NAV + '>*{width:360px !important;min-width:360px !important;clip-path:inset(0 280px 0 0);transition:clip-path .16s ease,box-shadow .16s ease}' +
+    'html.chats-focus ' + NAV + ':hover>*{clip-path:inset(0 -40px 0 0);box-shadow:14px 0 32px rgba(0,0,0,.6);transition-delay:.12s}' +
+    'html.chats-focus ' + NAV + ':not(:hover) [data-chats-navhead]{opacity:0}html.chats-focus [data-chats-navhead]{transition:opacity .16s ease}';
+  function tagNavHead() {
+    const nav = document.querySelector(NAV); if (!nav) return;
+    const link = [...nav.querySelectorAll("a[href*='/t/']")].find(a => /\/t\/[\w.-]*\d/.test(a.getAttribute('href') || '')); if (!link) return;
+    let e = link; while (e && e.parentElement && e.parentElement !== nav) { const p = e.parentElement; for (const sib of p.children) { if (sib === e) break; sib.dataset.chatsNavhead = '1'; } e = p; }
+  }
+  function syncFocus() {
+    const on = focus && /\/t\//.test(location.pathname) && innerWidth >= 560;
+    document.documentElement.classList.toggle('chats-focus', on); if (on) tagNavHead();
+  }
+  setInterval(syncFocus, 400);
+  window.__chatsFocus = function (on) { focus = !!on; try { localStorage.setItem('chats-focus', on ? 'on' : 'off'); } catch (e) {} syncFocus(); };
+
   const st = document.createElement('style'); st.id = 'chats-theme';
   let last = null;
   function render() {

@@ -24,8 +24,8 @@ cat > $APP/Contents/Info.plist <<PL
   <key>CFBundleExecutable</key><string>Chats</string>
   <key>CFBundleIconFile</key><string>Chats</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.3.1</string>
-  <key>CFBundleVersion</key><string>6</string>
+  <key>CFBundleShortVersionString</key><string>1.4.0</string>
+  <key>CFBundleVersion</key><string>7</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCameraUsageDescription</key><string>For video calls.</string>

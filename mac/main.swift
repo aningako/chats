@@ -267,7 +267,16 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     get { let v = UserDefaults.standard.string(forKey: "textSize") ?? "normal"; return Delegate.sizeKeys.contains(v) ? v : "normal" }
     set { UserDefaults.standard.set(newValue, forKey: "textSize") }
   }
-  func applyLook() { web.evaluateJavaScript("window.__chatsTheme && window.__chatsTheme('\(look)','\(textSize)')", completionHandler: nil) }
+  func applyLook() { web.evaluateJavaScript("window.__chatsTheme && window.__chatsTheme('\(look)','\(textSize)');window.__chatsFocus && window.__chatsFocus(\(focusOn))", completionHandler: nil) }
+  var focusOn: Bool {
+    get { UserDefaults.standard.object(forKey: "focus") as? Bool ?? true }
+    set { UserDefaults.standard.set(newValue, forKey: "focus") }
+  }
+  @objc func toggleFocus(_ i: NSMenuItem) { focusOn.toggle(); i.state = focusOn ? .on : .off; applyLook() }
+  func focusItem() -> NSMenuItem {
+    let i = NSMenuItem(title: "Focus: Shrink Chat List When a Chat Is Open", action: #selector(toggleFocus(_:)), keyEquivalent: "f")
+    i.keyEquivalentModifierMask = [.command, .shift]; i.state = focusOn ? .on : .off; return i
+  }
   @objc func setStyle(_ i: NSMenuItem) { look = Delegate.styleKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }; applyLook() }
   @objc func setTextSize(_ i: NSMenuItem) { textSize = Delegate.sizeKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }; applyLook() }
   func choiceItem(_ title: String, _ names: [String], _ keys: [String], _ current: String, _ action: Selector) -> NSMenuItem {
@@ -535,7 +544,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     add("A lightweight, dark-only Mac app for your Facebook Messenger chats.\n", 12, .labelColor)
     add("Native WebKit · no bundled browser · ~150–400 MB\n\n", 11, .secondaryLabelColor)
     add("Stays logged in · message banners · Dock unread badge\nPhotos, files and calls · links open in your browser\n\n", 11, .secondaryLabelColor)
-    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size · ⇧⌘B blur when not focused\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
+    add("⌘Q or closing the window keeps notifications · ⌥⌘Q quits\n⌘R reload · ⌘+ / ⌘− zoom · ⌘0 actual size · ⌥⌘0 perfect size · ⇧⌘B blur when not focused · ⇧⌘F focus\n⌃⌥C show / hide · ⌃⌥X panic (from any app)\n\n", 11, .tertiaryLabelColor)
     add("Created by aning with the help of Claude", 11, green, bold: true)
     add("\nNot affiliated with Meta. Messenger is a trademark of Meta Platforms, Inc.", 9, .tertiaryLabelColor)
     NSApp.orderFrontStandardAboutPanel(options: [.credits: txt, .applicationName: "Chats", .applicationVersion: VERSION, .version: ""])
@@ -567,7 +576,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem(), previewsItem(), quietItem(), .separator(),
+                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), blurItem(), focusItem(), previewsItem(), quietItem(), .separator(),
                  choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
                  choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"), item("Perfect Size", #selector(perfectSize), "0", [.command, .option]),
