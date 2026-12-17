@@ -3,7 +3,7 @@
 set -e; cd "$(dirname "$0")"
 APP=build/Chats.app; rm -rf build; mkdir -p $APP/Contents/{MacOS,Resources}
 swift icon.swift && mv icon-1024.png ../assets/icon-1024.png
-swift gen-sounds.swift && cp receive.wav send.wav ../assets/ && mv receive.wav send.wav $APP/Contents/Resources/ && python3 ../tools/gen-theme.py && cp ../assets/panic.js ../assets/crt.js ../assets/theme.js $APP/Contents/Resources/
+python3 ../tools/gen-sounds.py && cp ../assets/receive.wav ../assets/send.wav $APP/Contents/Resources/ && python3 ../tools/gen-theme.py && cp ../assets/panic.js ../assets/crt.js ../assets/theme.js $APP/Contents/Resources/
 mkdir -p build/Chats.iconset
 for s in 16 32 128 256 512; do
   sips -z $s $s ../assets/icon-1024.png --out build/Chats.iconset/icon_${s}x${s}.png >/dev/null
