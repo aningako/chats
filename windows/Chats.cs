@@ -284,7 +284,7 @@ namespace Chats {
     }
 
     // ---------- CRT power-off / power-on for the show/hide hotkey (assets/crt.js) ----------
-    readonly System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer { Interval = 520 };
+    readonly System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer { Interval = 820 };
     bool hiding, crtOff;                                   // crtOff: play power-on at the next show
     void Crt(string mode) {
       try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsCRT && window.__chatsCRT('" + mode + "')"); } catch { }
