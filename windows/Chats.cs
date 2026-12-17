@@ -2,6 +2,7 @@
 // Chats only, tray icon (close keeps it running), notifications, send/receive sounds, taskbar unread badge.
 // Created by aning with the help of Claude.  Build: windows/build.sh (csc.exe from .NET Framework 4.x, C# 5).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -92,6 +93,7 @@ namespace Chats {
     protected override void OnHandleCreated(EventArgs e) {
       base.OnHandleCreated(e);
       hideTimer.Tick += (s, e2) => { hideTimer.Stop(); if (hiding) { hiding = false; Hide(); } };
+      hotkeyRetry.Tick += (s, e2) => RetryHotkeys();
       RegisterHotkeys();
       var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
       Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
@@ -290,16 +292,33 @@ namespace Chats {
       }
       return vk != 0 && (mods & 11) != 0;
     }
+    // A key that is taken right now is retried every second for 10 s before the warning: after an update or a quick
+    // restart the old Chats may still be closing and holding it, and the key would otherwise stay dead until the next start.
+    readonly System.Windows.Forms.Timer hotkeyRetry = new System.Windows.Forms.Timer { Interval = 1000 };
+    int hotkeyTries;
     void RegisterHotkeys() {
+      hotkeyRetry.Stop();
       Native.UnregisterHotKey(Handle, HK_SHOW); Native.UnregisterHotKey(Handle, HK_PANIC);
-      string taken = "";
-      foreach (var id in new[] { HK_SHOW, HK_PANIC }) {
-        int mods, vk; var k = GetHotkey(id);
-        if (ParseHotkey(k, out mods, out vk) && !Native.RegisterHotKey(Handle, id, mods | 0x4000, vk)) taken += (taken == "" ? "" : ", ") + k;   // | MOD_NOREPEAT
-      }
       openItem.Text = "Open Chats" + HotkeyHint(HK_SHOW);
       panicItem.Text = "Panic mode" + HotkeyHint(HK_PANIC);
-      if (taken != "") Balloon(5000, "Shortcut already in use", taken + " is used by another app. Pick another one in Shortcuts…", ToolTipIcon.Warning);
+      hotkeyTries = 0;
+      if (TryHotkeys(new[] { HK_SHOW, HK_PANIC }).Count > 0) hotkeyRetry.Start();
+    }
+    readonly List<int> hotkeyPending = new List<int>();
+    List<int> TryHotkeys(int[] ids) {
+      hotkeyPending.Clear();
+      foreach (var id in ids) {
+        int mods, vk;
+        if (ParseHotkey(GetHotkey(id), out mods, out vk) && !Native.RegisterHotKey(Handle, id, mods | 0x4000, vk)) hotkeyPending.Add(id);   // | MOD_NOREPEAT
+      }
+      return hotkeyPending;
+    }
+    void RetryHotkeys() {
+      if (TryHotkeys(hotkeyPending.ToArray()).Count == 0) { hotkeyRetry.Stop(); return; }
+      if (++hotkeyTries < 10) return;
+      hotkeyRetry.Stop();
+      var taken = string.Join(", ", hotkeyPending.ConvertAll(id => GetHotkey(id)).ToArray());
+      Balloon(5000, "Shortcut already in use", taken + " is used by another app. Pick another one in Shortcuts…", ToolTipIcon.Warning);
     }
     void ShowShortcuts() {
       Native.UnregisterHotKey(Handle, HK_SHOW); Native.UnregisterHotKey(Handle, HK_PANIC);   // so the old keys can be pressed into the boxes
