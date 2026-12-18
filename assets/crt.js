@@ -22,6 +22,27 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
   30%{transform:scale(1,.004);filter:blur(4px) brightness(4) saturate(0)}
   55%{transform:scale(1,1);filter:blur(14px) brightness(.8) saturate(1)}
   100%{transform:scale(1,1);filter:blur(0px) brightness(1) saturate(1);opacity:1}}`;
+  // Mac (WebKit, old Intel GPUs): an animated blur over the whole page + restyling every element stuttered badly.
+  // Lite = same squeeze to a line and a dot, but only transform/opacity (the GPU does those for free) and only the text in view goes green.
+  const LITE = !!(window.webkit && window.webkit.messageHandlers);
+  const CSS_LITE = `
+html[data-chats-crt]{background:#000!important;overflow:hidden!important}
+html[data-chats-crt] body{transform-origin:50% 50%;will-change:transform,opacity}
+html[data-chats-crt=off] body{animation:chats-crt-off .5s ease-in forwards}
+html[data-chats-crt=on] body{animation:chats-crt-on .6s ease-out both}
+[data-chats-g]{color:#00ff66!important}
+@keyframes chats-crt-off{
+  0%{transform:scale(1,1);opacity:1}
+  45%{transform:scale(1,1);opacity:.85}
+  70%{transform:scale(1,.004);opacity:1}
+  88%{transform:scale(.015,.004);opacity:1}
+  100%{transform:scale(0,0);opacity:0}}
+@keyframes chats-crt-on{
+  0%{transform:scale(0,.004);opacity:0}
+  8%{transform:scale(.015,.004);opacity:1}
+  30%{transform:scale(1,.004);opacity:1}
+  55%{transform:scale(1,1);opacity:.85}
+  100%{transform:scale(1,1);opacity:1}}`;
   const GLYPHS = '!<>-_\\/[]{}=+*^?#$%&@ABCDEFXYZabcdefxyz0123456789';
   const ENCRYPT_MS = 300, DECRYPT_START = 150, DECRYPT_MS = 750;
   const saved = new Map();          // text node -> { orig, chars, th, last }
@@ -30,7 +51,7 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
 
   function style() {
     if (document.getElementById('chats-crt-css')) return;
-    const s = document.createElement('style'); s.id = 'chats-crt-css'; s.textContent = CSS;
+    const s = document.createElement('style'); s.id = 'chats-crt-css'; s.textContent = LITE ? CSS_LITE : CSS;
     (document.head || h()).appendChild(s);
   }
   function inView() {
@@ -42,7 +63,7 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
       return NodeFilter.FILTER_ACCEPT;
     } });
     let n;
-    while ((n = w.nextNode()) && out.length < 800) {
+    while ((n = w.nextNode()) && out.length < (LITE ? 300 : 800)) {
       const r = n.parentElement.getBoundingClientRect();
       if (r.width && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W) out.push(n);
     }
@@ -52,11 +73,12 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
   function frame(nodes, p, encrypting) {
     for (const n of nodes) {
       let r = saved.get(n);
-      if (r && n.data !== r.last) { saved.delete(n); continue; }       // the page changed it: hands off
+      if (r && n.data !== r.last) { saved.delete(n); if (LITE && n.parentElement) n.parentElement.removeAttribute('data-chats-g'); continue; }       // the page changed it: hands off
       if (!r) {
         if (!n.isConnected) continue;
         const chars = Array.from(n.data);                              // code points: emoji stay whole
         r = { orig: n.data, chars, th: chars.map(() => Math.random()), last: n.data }; saved.set(n, r);
+        if (LITE) n.parentElement.setAttribute('data-chats-g', '');
       }
       let s = '';
       for (let i = 0; i < r.chars.length; i++) {
@@ -68,7 +90,10 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
     }
   }
   function restore() {
-    for (const [n, r] of saved) if (n.isConnected && n.data === r.last) n.data = r.orig;
+    for (const [n, r] of saved) {
+      if (n.isConnected && n.data === r.last) n.data = r.orig;
+      if (LITE && n.parentElement) n.parentElement.removeAttribute('data-chats-g');
+    }
     saved.clear();
     h().removeAttribute('data-chats-dec');
   }
@@ -84,7 +109,7 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
         const p = Math.min(1, (Date.now() - t0) / ENCRYPT_MS);
         frame(nodes, p, true);
         if (p >= 1) { clearInterval(tick); root.setAttribute('data-chats-crt', 'off'); }
-      }, 33);
+      }, LITE ? 60 : 33);
       later = setTimeout(restore, ENCRYPT_MS + 600);                  // the window is hidden by then: put the text back
       return;
     }
@@ -98,7 +123,7 @@ html[data-chats-dec] body *{color:#00ff66!important;text-shadow:0 0 6px rgba(0,2
       const p = Math.max(0, Math.min(1, (Date.now() - t0 - DECRYPT_START) / DECRYPT_MS));
       frame(nodes, p, false);
       if (p >= 1) { clearInterval(tick); restore(); }
-    }, 33);
+    }, LITE ? 60 : 33);
     endT = setTimeout(() => { if (root.getAttribute('data-chats-crt') === 'on') root.removeAttribute('data-chats-crt'); }, 750);
   };
 })();

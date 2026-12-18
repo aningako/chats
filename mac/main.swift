@@ -103,7 +103,7 @@ let sendJS = """
 let blurJS = """
 (function () {
   const st = document.createElement('style');
-  st.textContent = 'html body{transition:filter .12s ease}html.chats-blur body{filter:blur(18px) brightness(.6) !important}';
+  st.textContent = 'html.chats-blur body{filter:blur(18px) brightness(.6) !important}';
   (document.head || document.documentElement).appendChild(st);
 })();
 """
