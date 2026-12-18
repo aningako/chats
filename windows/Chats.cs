@@ -94,6 +94,9 @@ namespace Chats {
       base.OnHandleCreated(e);
       hideTimer.Tick += (s, e2) => { hideTimer.Stop(); if (hiding) { hiding = false; Hide(); } };
       hotkeyRetry.Tick += (s, e2) => RetryHotkeys();
+      repaintTimer.Tick += (s, e2) => { repaintTimer.Stop(); Repaint(); };
+      var displayGuid = new Guid("6FE69556-704A-47A0-8F24-C28D936FDA47");   // GUID_CONSOLE_DISPLAY_STATE: screen off / on / dimmed
+      Native.RegisterPowerSettingNotification(Handle, ref displayGuid, 0);
       RegisterHotkeys();
       var sm = Native.GetSystemMenu(Handle, false);          // title bar right-click menu
       Native.AppendMenu(sm, 0x800, IntPtr.Zero, null);
@@ -500,12 +503,23 @@ namespace Chats {
       updateTimer.Start();
     }
 
+    // After standby / screen off / lock, WebView2 can stop drawing: the page keeps working (panic, new messages) but the
+    // window shows a frozen frame, so the shortcuts look dead. Hiding and re-showing the WebView makes it draw again.
+    void Repaint() {
+      if (web == null || web.CoreWebView2 == null || !Visible) return;
+      try { web.Visible = false; web.Visible = true; } catch { }
+      ApplyPanic();
+    }
+    void LaterRepaint() { try { BeginInvoke((Action)(() => { Repaint(); repaintTimer.Stop(); repaintTimer.Start(); })); } catch { } }
+    readonly System.Windows.Forms.Timer repaintTimer = new System.Windows.Forms.Timer { Interval = 1500 };   // once more when the GPU has settled
+
     void ShowMain() {
       if (crtOff) { crtOff = false; Crt("on"); }           // before Show(): the page is never seen un-animated
       Show();
       if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
       Activate(); BringToFront();
       Native.SetForegroundWindow(Handle);                    // allowed: we just got a hotkey / tray click
+      Repaint();
       if (web.CoreWebView2 != null) web.Focus();
     }
 
@@ -534,6 +548,9 @@ namespace Chats {
 
     const int SC_ABOUT = 0xC002;
     protected override void WndProc(ref Message m) {
+      if (m.Msg == 0x0218 && (int)m.WParam == 0x8013 && m.LParam != IntPtr.Zero) {   // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE
+        if (Marshal.ReadInt32(m.LParam, 20) == 1) LaterRepaint();                     // display state 1 = screen back on
+      }
       if (m.Msg == 0x0312) {                                 // WM_HOTKEY
         if ((int)m.WParam == HK_SHOW) ToggleShow(); else if ((int)m.WParam == HK_PANIC) TogglePanic();
         return;
@@ -566,6 +583,8 @@ namespace Chats {
     void LoadBounds() {
       StartPosition = FormStartPosition.Manual; Bounds = Perfect(Screen.PrimaryScreen.WorkingArea);
       Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => { try { BeginInvoke((Action)KeepOnScreen); } catch { } };
+      Microsoft.Win32.SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) LaterRepaint(); };
+      Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) LaterRepaint(); };
       try {
         var p = File.ReadAllText(BoundsFile).Split(',');
         var r = new Rectangle(int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]));
@@ -720,6 +739,7 @@ namespace Chats {
   }
 
   static class Native {
+    [DllImport("user32.dll")] public static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)] public static extern int mciSendString(string cmd, System.Text.StringBuilder ret, int len, IntPtr cb);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct NOTIFYICONDATA {
