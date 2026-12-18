@@ -35,6 +35,9 @@ namespace Chats {
       bool first;
       using (var mutex = new Mutex(true, @"Local\Chats-aning-single", out first)) {
         var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Chats-aning-show");
+        if (!first && Array.IndexOf(args, "--restart") >= 0) {   // self-restart after standby: wait for the old copy to exit
+          try { first = mutex.WaitOne(20000); } catch (AbandonedMutexException) { first = true; }
+        }
         if (!first) { showEvent.Set(); return; }          // already running: bring that window to front
         Directory.CreateDirectory(DataDir);
         try { if (!Native.SetProcessDpiAwarenessContext((IntPtr)(-4))) Native.SetProcessDPIAware(); }   // per-monitor v2: sharp text
@@ -43,6 +46,7 @@ namespace Chats {
         Application.SetCompatibleTextRenderingDefault(false);
         bool hidden = Array.IndexOf(args, "--hidden") >= 0;  // "start with Windows" starts in the tray
         var form = new MainForm(hidden, showEvent);
+        if (Array.IndexOf(args, "--panic") >= 0) form.StartInPanic();
         Application.Run(form);
       }
     }
@@ -112,8 +116,16 @@ namespace Chats {
     async void InitWeb() {
       try {
         var opts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "WebView2"), opts);
-        await web.EnsureCoreWebView2Async(env);
+        for (int attempt = 1; ; attempt++) {                // old copy may still be closing (self-restart): retry ~12 s
+          bool ok = false;
+          try {
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(App.DataDir, "WebView2"), opts);
+            await web.EnsureCoreWebView2Async(env);
+            ok = true;
+          } catch { if (attempt >= 8) throw; }
+          if (ok) break;
+          await System.Threading.Tasks.Task.Delay(1500);
+        }
       } catch (Exception ex) {
         MessageBox.Show("Chats needs the Microsoft Edge WebView2 Runtime (built into Windows 11).\n\n" + ex.Message +
           "\n\nGet it from: https://go.microsoft.com/fwlink/p/?LinkId=2124703", "Chats", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -510,6 +522,22 @@ namespace Chats {
       try { web.Visible = false; web.Visible = true; } catch { }
       ApplyPanic();
     }
+    // A long standby can leave WebView2 frozen for good (redraw tricks don't bring it back; a fresh start always does).
+    // So after the screen was off 2+ minutes, or after real sleep, Chats restarts itself: same window, same hidden or
+    // shown state, panic kept. Messenger just reloads.
+    DateTime screenOffAt = DateTime.MinValue;
+    bool restarting;
+    public void StartInPanic() { panic = true; panicItem.Checked = true; }
+    void SelfRestart() {
+      if (restarting || quitting) return;
+      restarting = true;
+      try {
+        var args = "--restart" + (Visible && WindowState != FormWindowState.Minimized ? "" : " --hidden") + (panic ? " --panic" : "");
+        Process.Start(new ProcessStartInfo(Application.ExecutablePath, args) { UseShellExecute = false });
+      } catch { restarting = false; LaterRepaint(); return; }
+      quitting = true; Close();
+    }
+
     void LaterRepaint() { try { BeginInvoke((Action)(() => { Repaint(); repaintTimer.Stop(); repaintTimer.Start(); })); } catch { } }
     readonly System.Windows.Forms.Timer repaintTimer = new System.Windows.Forms.Timer { Interval = 1500 };   // once more when the GPU has settled
 
@@ -562,7 +590,13 @@ namespace Chats {
     const int SC_ABOUT = 0xC002;
     protected override void WndProc(ref Message m) {
       if (m.Msg == 0x0218 && (int)m.WParam == 0x8013 && m.LParam != IntPtr.Zero) {   // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE
-        if (Marshal.ReadInt32(m.LParam, 20) == 1) LaterRepaint();                     // display state 1 = screen back on
+        int state = Marshal.ReadInt32(m.LParam, 20);                                     // 0 off, 1 on, 2 dimmed
+        if (state == 0) { if (screenOffAt == DateTime.MinValue) screenOffAt = DateTime.Now; }
+        else if (state == 1) {
+          bool longOff = screenOffAt != DateTime.MinValue && (DateTime.Now - screenOffAt).TotalMinutes >= 2;
+          screenOffAt = DateTime.MinValue;
+          if (longOff) SelfRestart(); else LaterRepaint();
+        }
       }
       if (m.Msg == 0x0312) {                                 // WM_HOTKEY
         if ((int)m.WParam == HK_SHOW) ToggleShow(); else if ((int)m.WParam == HK_PANIC) TogglePanic();
@@ -596,7 +630,7 @@ namespace Chats {
     void LoadBounds() {
       StartPosition = FormStartPosition.Manual; Bounds = Perfect(Screen.PrimaryScreen.WorkingArea);
       Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => { try { BeginInvoke((Action)KeepOnScreen); } catch { } };
-      Microsoft.Win32.SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) LaterRepaint(); };
+      Microsoft.Win32.SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) { try { BeginInvoke((Action)SelfRestart); } catch { } } };
       Microsoft.Win32.SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) LaterRepaint(); };
       try {
         var p = File.ReadAllText(BoundsFile).Split(',');
