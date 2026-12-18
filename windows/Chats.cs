@@ -513,12 +513,25 @@ namespace Chats {
     void LaterRepaint() { try { BeginInvoke((Action)(() => { Repaint(); repaintTimer.Stop(); repaintTimer.Start(); })); } catch { } }
     readonly System.Windows.Forms.Timer repaintTimer = new System.Windows.Forms.Timer { Interval = 1500 };   // once more when the GPU has settled
 
+    // Windows can refuse to let an app jump in front of the window you are typing in. Chats then stayed visible but
+    // behind it, and every show/hide press counted as "show" again, so it never hid. Borrow the focus rights of the
+    // window in front (AttachThreadInput), and if Windows still says no, at least pop Chats on top of the others.
+    void ForceForeground() {
+      if (Native.SetForegroundWindow(Handle) && Native.GetForegroundWindow() == Handle) return;
+      IntPtr fg = Native.GetForegroundWindow(); int pid;
+      uint fgThread = Native.GetWindowThreadProcessId(fg, out pid), me = Native.GetCurrentThreadId();
+      bool attached = fgThread != 0 && fgThread != me && Native.AttachThreadInput(me, fgThread, true);
+      try { Native.BringWindowToTop(Handle); Native.SetForegroundWindow(Handle); }
+      finally { if (attached) Native.AttachThreadInput(me, fgThread, false); }
+      if (Native.GetForegroundWindow() != Handle) { TopMost = true; TopMost = false; }
+    }
+
     void ShowMain() {
       if (crtOff) { crtOff = false; Crt("on"); }           // before Show(): the page is never seen un-animated
       Show();
       if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
       Activate(); BringToFront();
-      Native.SetForegroundWindow(Handle);                    // allowed: we just got a hotkey / tray click
+      ForceForeground();
       Repaint();
       if (web.CoreWebView2 != null) web.Focus();
     }
@@ -756,6 +769,10 @@ namespace Chats {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, int mods, int vk);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
