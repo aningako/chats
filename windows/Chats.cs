@@ -281,7 +281,7 @@ namespace Chats {
     public static string GetHotkey(int id) { try { return File.ReadAllText(HotkeyFile(id)).Trim(); } catch { return ""; } }
     static void SetHotkey(int id, string v) { if (string.IsNullOrEmpty(v)) File.Delete(HotkeyFile(id)); else File.WriteAllText(HotkeyFile(id), v); }
     public static string HotkeyHint(int id) { var k = GetHotkey(id); return k == "" ? "" : " (" + k + ")"; }
-    // "Ctrl+Alt+C" -> RegisterHotKey mods + virtual key. Needs Ctrl, Alt or Win (Shift alone would eat normal typing).
+    // "Ctrl+Alt+K" -> RegisterHotKey mods + virtual key. Needs Ctrl, Alt or Win (Shift alone would eat normal typing).
     public static bool ParseHotkey(string s, out int mods, out int vk) {
       mods = 0; vk = 0;
       if (string.IsNullOrEmpty(s)) return false;

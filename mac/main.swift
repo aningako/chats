@@ -338,7 +338,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
 
   // ---------- global hotkeys: show / hide + panic (Carbon, no extra permission needed) ----------
-  // None by default: you pick them in Chats > Shortcuts…  Stored as ["code": keyCode, "mods": Carbon mods, "label": "⌃⌥C"].
+  // None by default: you pick them in Chats > Shortcuts…  Stored as ["code": keyCode, "mods": Carbon mods, "label": "⌃⌥K"].
   var hotKeyRefs: [EventHotKeyRef?] = []
   static let hotkeyNames = [UInt32(1): "hotkey.show", UInt32(2): "hotkey.panic"]
   func hotkey(_ id: UInt32) -> (code: UInt32, mods: UInt32, label: String)? {
