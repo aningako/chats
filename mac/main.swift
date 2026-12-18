@@ -347,20 +347,36 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     return (UInt32(c), UInt32(m), l)
   }
   func hotkeyHint(_ id: UInt32) -> String { hotkey(id).map { " (\($0.label))" } ?? "" }
+  // A key that is taken right now is retried every second for 10 s before the alert: after an update or a quick
+  // restart the old Chats may still be closing and holding it, and the key would otherwise stay dead until the next start.
+  var hotkeyRetry: Timer?
   func registerHotkeys() {
+    hotkeyRetry?.invalidate(); hotkeyRetry = nil
     hotKeyRefs.forEach { if let r = $0 { UnregisterEventHotKey(r) } }; hotKeyRefs = []
-    var taken: [String] = []
-    for id in [UInt32(1), UInt32(2)] {
+    panicMenuItem?.title = "Panic Mode" + hotkeyHint(2)
+    var pending = tryHotkeys([1, 2]), tries = 0
+    if pending.isEmpty { return }
+    hotkeyRetry = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+      guard let self = self else { t.invalidate(); return }
+      pending = self.tryHotkeys(pending); tries += 1
+      if pending.isEmpty { t.invalidate(); return }
+      if tries < 10 { return }
+      t.invalidate()
+      let a = NSAlert(); a.messageText = "Shortcut already in use"
+      a.informativeText = pending.compactMap { self.hotkey($0)?.label }.joined(separator: ", ") + " is used by another app. Pick another one in Chats > Shortcuts…"
+      a.runModal()
+    }
+  }
+  /// Registers the given hotkeys, returns the ids that are taken.
+  func tryHotkeys(_ ids: [UInt32]) -> [UInt32] {
+    var taken: [UInt32] = []
+    for id in ids {
       guard let k = hotkey(id) else { continue }
       var ref: EventHotKeyRef?
       let err = RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: OSType(0x43485453), id: id), GetApplicationEventTarget(), 0, &ref)
-      if err == noErr { hotKeyRefs.append(ref) } else { taken.append(k.label) }
+      if err == noErr { hotKeyRefs.append(ref) } else { taken.append(id) }
     }
-    panicMenuItem?.title = "Panic Mode" + hotkeyHint(2)
-    if !taken.isEmpty {
-      let a = NSAlert(); a.messageText = "Shortcut already in use"
-      a.informativeText = taken.joined(separator: ", ") + " is used by another app. Pick another one in Chats > Shortcuts…"; a.runModal()
-    }
+    return taken
   }
   func setupHotkeys() {
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -401,6 +417,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   @objc func recordShortcut(_ b: NSButton) {
     stopRecording()
     let id = UInt32(b.tag)
+    hotkeyRetry?.invalidate(); hotkeyRetry = nil
     hotKeyRefs.forEach { if let r = $0 { UnregisterEventHotKey(r) } }; hotKeyRefs = []   // so the old keys can be pressed again
     b.title = "Press keys…"; shortcutsHint?.stringValue = ""
     recordMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
