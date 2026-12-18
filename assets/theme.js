@@ -146,8 +146,11 @@
     if (t.console) out += consoleCss();
     if (t.grad) {
       const sels = bubbleSelectors();
-      // fixed to the window: the colour follows where a bubble is on screen (blue at the top, red at the bottom)
-      if (sels.length) out += sels.join(',') + '{background-image:' + t.grad + ' !important;background-attachment:fixed !important;background-size:100vw 100vh !important}';
+      // fixed to the window: the colour follows where a bubble is on screen (blue at the top, red at the bottom).
+      // Safari/WebKit (the Mac app) repaints every fixed background on each scroll frame and lags, so there each bubble gets its own gradient.
+      const fixed = !(window.webkit && window.webkit.messageHandlers);
+      if (sels.length) out += sels.join(',') + '{background-image:' + t.grad + ' !important;' +
+        (fixed ? 'background-attachment:fixed !important;background-size:100vw 100vh !important}' : 'background-attachment:scroll !important}');
     }
     return out;
   }
@@ -158,13 +161,20 @@
     'html.chats-focus ' + NAV + '>*{width:360px !important;min-width:360px !important;clip-path:inset(0 280px 0 0);transition:clip-path .16s ease,box-shadow .16s ease}' +
     'html.chats-focus ' + NAV + ':hover>*{clip-path:inset(0 -40px 0 0);box-shadow:14px 0 32px rgba(0,0,0,.6);transition-delay:.12s}' +
     'html.chats-focus ' + NAV + ':not(:hover) [data-chats-navhead]{opacity:0}html.chats-focus [data-chats-navhead]{transition:opacity .16s ease}';
+  let navDone = null;
   function tagNavHead() {
-    const nav = document.querySelector(NAV); if (!nav) return;
+    const nav = document.querySelector(NAV); if (!nav || (nav === navDone && nav.querySelector('[data-chats-navhead]'))) return;
+    navDone = nav;
     const link = [...nav.querySelectorAll("a[href*='/t/']")].find(a => /\/t\/[\w.-]*\d/.test(a.getAttribute('href') || '')); if (!link) return;
     let e = link; while (e && e.parentElement && e.parentElement !== nav) { const p = e.parentElement; for (const sib of p.children) { if (sib === e) break; sib.dataset.chatsNavhead = '1'; } e = p; }
   }
+  // cheap check every 400 ms: only touches the page when the chat or the window size changed (old Macs felt every scan)
+  let focusKey = '';
   function syncFocus() {
     const on = /\/t\//.test(location.pathname) && innerWidth >= 560;
+    const key = on + location.pathname;
+    if (key === focusKey && (!on || (navDone && navDone.isConnected))) return;
+    focusKey = key;
     document.documentElement.classList.toggle('chats-focus', on); if (on) tagNavHead();
   }
   setInterval(syncFocus, 400);
