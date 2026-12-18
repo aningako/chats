@@ -155,16 +155,19 @@
     return out;
   }
   // Focus: with a chat open the chat list shrinks to a strip of pictures; hover the strip to slide the full list out
-  const NAV = "[role=navigation]:has(a[href*='/t/'])";
+  // the chat list is found once per chat by JS and tagged; the CSS only uses the tag
+  // (a CSS :has() here made Safari/WebKit re-check the whole page on every new message while scrolling)
+  const NAV = "[role=navigation]:has(a[href*='/t/'])", NAVT = '[data-chats-nav]';
   const FOCUS_CSS =
-    'html.chats-focus ' + NAV + '{flex:0 0 80px !important;width:80px !important;min-width:80px !important;overflow:visible !important;z-index:20}' +
-    'html.chats-focus ' + NAV + '>*{width:360px !important;min-width:360px !important;clip-path:inset(0 280px 0 0);transition:clip-path .16s ease,box-shadow .16s ease}' +
-    'html.chats-focus ' + NAV + ':hover>*{clip-path:inset(0 -40px 0 0);box-shadow:14px 0 32px rgba(0,0,0,.6);transition-delay:.12s}' +
-    'html.chats-focus ' + NAV + ':not(:hover) [data-chats-navhead]{opacity:0}html.chats-focus [data-chats-navhead]{transition:opacity .16s ease}';
+    'html.chats-focus ' + NAVT + '{flex:0 0 80px !important;width:80px !important;min-width:80px !important;overflow:visible !important;z-index:20}' +
+    'html.chats-focus ' + NAVT + '>*{width:360px !important;min-width:360px !important;clip-path:inset(0 280px 0 0);transition:clip-path .16s ease,box-shadow .16s ease}' +
+    'html.chats-focus ' + NAVT + ':hover>*{clip-path:inset(0 -40px 0 0);box-shadow:14px 0 32px rgba(0,0,0,.6);transition-delay:.12s}' +
+    'html.chats-focus ' + NAVT + ':not(:hover) [data-chats-navhead]{opacity:0}html.chats-focus [data-chats-navhead]{transition:opacity .16s ease}';
   let navDone = null;
   function tagNavHead() {
     const nav = document.querySelector(NAV); if (!nav || (nav === navDone && nav.querySelector('[data-chats-navhead]'))) return;
-    navDone = nav;
+    if (navDone && navDone !== nav) navDone.removeAttribute('data-chats-nav');
+    nav.setAttribute('data-chats-nav', ''); navDone = nav;
     const link = [...nav.querySelectorAll("a[href*='/t/']")].find(a => /\/t\/[\w.-]*\d/.test(a.getAttribute('href') || '')); if (!link) return;
     let e = link; while (e && e.parentElement && e.parentElement !== nav) { const p = e.parentElement; for (const sib of p.children) { if (sib === e) break; sib.dataset.chatsNavhead = '1'; } e = p; }
   }
