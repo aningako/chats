@@ -147,6 +147,9 @@ namespace Chats {
       core.DOMContentLoaded += (s, e) => ApplyBlur();
       core.DocumentTitleChanged += (s, e) => UpdateBadge(core.DocumentTitle);
       core.Navigate(ChatHome);
+      SetMemoryLevel();
+      memTimer.Tick += (s2, e2) => MemoryGuard();
+      memTimer.Start();
     }
 
     // ---------- navigation: chats only ----------
@@ -182,6 +185,7 @@ namespace Chats {
         var deferral = e.GetDeferral();
         try {
           var call = new CallForm(Bounds);
+          openCalls++; call.FormClosed += (s2, e2) => openCalls--;
           call.Show();
           await call.web.EnsureCoreWebView2Async(web.CoreWebView2.Environment);
           call.web.CoreWebView2.PermissionRequested += OnPermission;
@@ -513,6 +517,45 @@ namespace Chats {
       updateTimer.Interval = 30 * 1000;                                       // first check 30 s after start, then daily
       updateTimer.Tick += (s, e) => { updateTimer.Interval = 24 * 60 * 60 * 1000; CheckUpdates(false); };
       updateTimer.Start();
+    }
+
+    // ---------- memory guard ----------
+    // Messenger's page can grow by gigabytes over a long day (one morning it reached 5 GB and starved the laptop).
+    // Hidden: ask WebView2 to keep its memory low. Every minute: if the page's process is too big, reload Messenger
+    // quietly (1.5 GB while you aren't using Chats, 3 GB even while you are). Never during a call.
+    const long GuardIdleMB = 1536, GuardBusyMB = 3072;
+    readonly System.Windows.Forms.Timer memTimer = new System.Windows.Forms.Timer { Interval = 60 * 1000 };
+    int openCalls;
+    DateTime lastGuardReload = DateTime.MinValue;
+    bool InUse { get { return Visible && WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle; } }
+    void SetMemoryLevel() {
+      try {
+        if (web.CoreWebView2 == null) return;
+        bool shown = Visible && WindowState != FormWindowState.Minimized;
+        web.CoreWebView2.MemoryUsageTargetLevel = shown ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+      } catch { }
+    }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); SetMemoryLevel(); }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); SetMemoryLevel(); }
+    long PageMB() {
+      long max = 0;
+      try {
+        foreach (var pi in web.CoreWebView2.Environment.GetProcessInfos()) {
+          if (pi.Kind != CoreWebView2ProcessKind.Renderer) continue;
+          try { using (var p = Process.GetProcessById(pi.ProcessId)) max = Math.Max(max, p.PrivateMemorySize64 / (1024 * 1024)); } catch { }
+        }
+      } catch { }
+      return max;
+    }
+    void MemoryGuard() {
+      if (web.CoreWebView2 == null || openCalls > 0 || restarting || quitting) return;
+      if ((DateTime.Now - lastGuardReload).TotalMinutes < 10) return;      // never reload over and over
+      long mb = PageMB(), test; bool busy = InUse;
+      long limit = long.TryParse(Environment.GetEnvironmentVariable("CHATS_GUARD_MB"), out test) && test > 0 ? test : busy ? GuardBusyMB : GuardIdleMB;   // test override
+      if (mb < limit) return;
+      lastGuardReload = DateTime.Now;
+      try { File.AppendAllText(Path.Combine(App.DataDir, "memory-guard.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " reload at " + mb + " MB" + (busy ? " (in use)" : "") + Environment.NewLine); } catch { }
+      try { web.CoreWebView2.Reload(); } catch { }
     }
 
     // After standby / screen off / lock, WebView2 can stop drawing: the page keeps working (panic, new messages) but the
