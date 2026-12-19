@@ -35,11 +35,11 @@ Get the latest version from **[Releases](../../releases/latest)**.
 
 ### Windows (10 or 11, 64-bit)
 
-1. Download `Chats-windows-setup-v1.4.5.exe` and run it. It installs just for you, so no admin rights are needed.
+1. Download `Chats-windows-setup-v1.4.6.exe` and run it. It installs just for you, so no admin rights are needed.
 2. The installer isn't code-signed. If SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 3. Tick **Start Chats when Windows starts** in the installer if you want it waiting in the tray after every boot.
 
-Prefer no installer? Unzip `Chats-windows-portable-v1.4.5.zip` anywhere and run `Chats.exe`.
+Prefer no installer? Unzip `Chats-windows-portable-v1.4.6.zip` anywhere and run `Chats.exe`.
 
 Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already include. On Windows, the close button sends Chats to the tray (next to the clock) so notifications keep coming. Right-click the tray icon to quit.
 

@@ -21,12 +21,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.5.0")]
-[assembly: AssemblyFileVersion("1.4.5.0")]
+[assembly: AssemblyVersion("1.4.6.0")]
+[assembly: AssemblyFileVersion("1.4.6.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.5";
+    public const string Version = "1.4.6";
     public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 

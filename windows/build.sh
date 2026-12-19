@@ -4,7 +4,7 @@
 #   WIN_DIR  Windows-side build folder (default C:\Users\<you>\chats-build) - csc/ISCC can't use \\wsl$ paths
 set -e; cd "$(dirname "$0")"
 python3 ../tools/gen-theme.py
-VER=1.4.5
+VER=1.4.6
 WINUSER=$(/mnt/c/Windows/System32/cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
 WIN=${WIN_DIR:-/mnt/c/Users/$WINUSER/chats-build}
 CSC=/mnt/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe
