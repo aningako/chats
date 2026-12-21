@@ -21,12 +21,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.6.0")]
-[assembly: AssemblyFileVersion("1.4.6.0")]
+[assembly: AssemblyVersion("1.4.7.0")]
+[assembly: AssemblyFileVersion("1.4.7.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.6";
+    public const string Version = "1.4.7";
     public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
@@ -396,7 +396,9 @@ namespace Chats {
         }
       } catch { if (manual) Balloon(4000, "Chats", "Couldn't check for updates right now.", ToolTipIcon.None); return; }
       var tag = Json.Str(json, "tag_name"); var url = Json.Str(json, "html_url");
-      if (Newer(tag, App.Version)) {
+      // a Mac-only release isn't an update here: it must carry a Windows download for this version
+      bool hasWin = Regex.IsMatch(json, "\"name\"\\s*:\\s*\"Chats-windows-[^\"]*v" + Regex.Escape(tag.TrimStart('v', 'V')), RegexOptions.IgnoreCase);
+      if (Newer(tag, App.Version) && hasWin) {
         if (!manual && Flag("notified-" + tag)) return;                 // remind once per version
         SetFlag("notified-" + tag, true);
         pendingUpdateUrl = string.IsNullOrEmpty(url) ? "https://github.com/aningako/chats/releases/latest" : url;
