@@ -182,8 +182,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
       Your own Chats sounds
 
       Put files here named:
-        receive.wav (or .mp3 / .m4a / .aiff)  - new message
-        send.wav    (or .mp3 / .m4a / .aiff)  - when you send a message
+        receive.wav (or .mp3 / .m4a / .aiff / .caf)  - new message
+        send.wav    (or .mp3 / .m4a / .aiff / .caf)  - when you send a message
 
       They're used right away, no restart. Delete a file to get the built-in sound back.
       Keep them short (a second or two).
@@ -279,7 +279,15 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     let on = !(window.isKeyWindow && NSApp.isActive) // always on, in every style
     web.evaluateJavaScript("document.documentElement.classList.toggle('chats-blur', \(on))", completionHandler: nil)
   }
-  func windowDidBecomeKey(_ n: Notification) { applyBlur() }
+  func windowDidBecomeKey(_ n: Notification) {
+    // hidden with the hotkey, back some other way (Dock, a banner, ⌘-Tab): the page is still powered off, turn it on
+    if crtOff && !hiding { crtOff = false; crt("on") }
+    applyBlur()
+  }
+  // ⌘-Tab to Chats while its window is hidden: show it instead of an empty app
+  func applicationDidBecomeActive(_ n: Notification) {
+    if !window.isVisible && !window.isMiniaturized && !calls.contains(where: { $0.win.isVisible }) && shortcutsPanel?.isVisible != true { showMain() }
+  }
   func windowDidResignKey(_ n: Notification) { applyBlur() }
   func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook() } }
 
@@ -412,6 +420,11 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     }
     let hint = NSTextField(labelWithString: ""); hint.frame = NSRect(x: 16, y: 10, width: 388, height: 18)
     hint.textColor = .systemRed; hint.font = .systemFont(ofSize: 11); v.addSubview(hint); shortcutsHint = hint
+    for name in [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification] {   // closed / left while waiting for keys: put the shortcuts back
+      NotificationCenter.default.addObserver(forName: name, object: p, queue: .main) { [weak self] _ in
+        if self?.recordMonitor != nil { self?.stopRecording() }
+      }
+    }
     shortcutsPanel = p; p.center(); p.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
   }
   @objc func recordShortcut(_ b: NSButton) {
@@ -436,8 +449,12 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
       if f.contains(.option) { mods |= optionKey; label += "⌥" }
       if f.contains(.shift) { mods |= shiftKey; label += "⇧" }
       if f.contains(.command) { mods |= cmdKey; label += "⌘" }
-      let key = (e.charactersIgnoringModifiers ?? "").uppercased()
-      label += key.isEmpty || key.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) ? "key \(e.keyCode)" : key
+      let key = (e.charactersIgnoringModifiers ?? "").uppercased(), v = key.unicodeScalars.first?.value ?? 0
+      let arrows: [UInt32: String] = [0xF700: "↑", 0xF701: "↓", 0xF702: "←", 0xF703: "→"]
+      if let a = arrows[v] { label += a }
+      else if (0xF704...0xF726).contains(v) { label += "F\(v - 0xF703)" }                       // F1…F35
+      else if e.keyCode == UInt16(kVK_Space) { label += "Space" }
+      else { label += key.isEmpty || key.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || (0xF700...0xF8FF).contains($0.value) }) ? "key \(e.keyCode)" : key }
       let other = Delegate.hotkeyNames[id == 1 ? 2 : 1]!
       if let o = UserDefaults.standard.dictionary(forKey: other), o["code"] as? Int == Int(e.keyCode), o["mods"] as? Int == mods {
         self.shortcutsHint?.stringValue = "Show / hide and panic can't use the same keys."; return nil
@@ -491,7 +508,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
         }
         let url = j["html_url"] as? String ?? "https://github.com/aningako/chats/releases/latest"
         let ver = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        if self.newer(tag, VERSION) {
+        let assets = (j["assets"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        let hasMac = assets.contains { $0.lowercased().hasPrefix("chats-mac-v\(ver.lowercased())") }   // a Windows-only release isn't an update here
+        if self.newer(tag, VERSION) && hasMac {
           if manual {
             let a = NSAlert(); a.messageText = "Chats \(ver) is available"; a.informativeText = "You have \(VERSION)."
             a.addButton(withTitle: "Download"); a.addButton(withTitle: "Later")
@@ -551,7 +570,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
 
   // Closing the window only hides it, so notifications keep coming. Dock click brings it back.
   func windowShouldClose(_ s: NSWindow) -> Bool { window.orderOut(nil); return false }
-  func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { window.makeKeyAndOrderFront(nil); return true }
+  func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { showMain(); return true }
 
   // Unread count from the page title, e.g. "(3) Messenger"
   func updateBadge(_ t: String) {
@@ -584,7 +603,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                               withCompletionHandler h: @escaping (UNNotificationPresentationOptions) -> Void) { h([.banner, .sound]) }
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler h: @escaping () -> Void) {
     if let s = r.notification.request.content.userInfo["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u); h(); return }
-    window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); h()
+    showMain(); h()
   }
 
   // Links: Facebook/Messenger stay inside, everything else opens in the default browser
@@ -700,6 +719,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func buildMenu() {
     let main = NSMenu()
     func sub(_ title: String, _ items: [NSMenuItem]) { let m = NSMenuItem(); m.submenu = NSMenu(title: title); items.forEach { m.submenu!.addItem($0) }; main.addItem(m) }
+    func hidden(_ i: NSMenuItem) -> NSMenuItem { i.isHidden = true; i.allowsKeyEquivalentWhenHidden = true; return i }
     func item(_ t: String, _ s: Selector?, _ k: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
       let i = NSMenuItem(title: t, action: s, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
     }
@@ -712,7 +732,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), item("Open Sounds Folder (your own sounds)…", #selector(openSoundsFolder), ""), previewsItem(), quietItem(), .separator(),
+                 item("Zoom In", #selector(zoomIn), "+"), hidden(item("Zoom In", #selector(zoomIn), "=")), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), item("Open Sounds Folder (your own sounds)…", #selector(openSoundsFolder), ""), previewsItem(), quietItem(), .separator(),
                  choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
                  choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"),
