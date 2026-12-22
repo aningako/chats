@@ -21,12 +21,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.7.0")]
-[assembly: AssemblyFileVersion("1.4.7.0")]
+[assembly: AssemblyVersion("1.4.8.0")]
+[assembly: AssemblyFileVersion("1.4.8.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.7";
+    public const string Version = "1.4.8";
     public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
@@ -65,7 +65,7 @@ namespace Chats {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ToolStripMenuItem soundsItem = new ToolStripMenuItem("Sounds");
     bool focused;
-    readonly SoundPlayer sndReceive, sndSend;
+    readonly SoundPlayer sndReceive, sndSend, sndHide, sndShow;
     readonly bool startHidden;
     bool quitting;
     int lastUnread;
@@ -82,6 +82,8 @@ namespace Chats {
       Controls.Add(web);
       sndReceive = new SoundPlayer(App.Res("receive.wav")); sndReceive.Load();
       sndSend = new SoundPlayer(App.Res("send.wav")); sndSend.Load();
+      sndHide = new SoundPlayer(App.Res("crt-off.wav")); sndHide.Load();   // hotkey hide: encrypt + TV power-down
+      sndShow = new SoundPlayer(App.Res("crt-on.wav")); sndShow.Load();    // hotkey show: TV power-up + decrypt
       BuildTray();
       // second launch -> show this window
       var t = new Thread(() => { while (true) { showEvent.WaitOne(); try { BeginInvoke((Action)ShowMain); } catch { } } });
@@ -357,7 +359,7 @@ namespace Chats {
     void Crt(string mode) {
       try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsCRT && window.__chatsCRT('" + mode + "')"); } catch { }
     }
-    void PowerOff() { hiding = true; crtOff = true; Crt("off"); hideTimer.Start(); }
+    void PowerOff() { hiding = true; crtOff = true; Play(sndHide); Crt("off"); hideTimer.Start(); }
 
     // Tray pop-up WITHOUT Windows' own notification ding (NIIF_NOSOUND): the app plays its own chime, or none
     void Balloon(int ms, string title, string text, ToolTipIcon icon) {
@@ -417,12 +419,13 @@ namespace Chats {
 
     void Play(SoundPlayer p) {
       if (!SoundsOn) return;
-      var f = CustomSound(p == sndSend ? "send" : "receive");
+      string name = p == sndSend ? "send" : p == sndHide ? "hide" : p == sndShow ? "show" : "receive";
+      var f = CustomSound(name);
       try {
         if (f == null) p.Play();
         else if (f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) new SoundPlayer(f).Play();
         else {                                                 // mp3: SoundPlayer only does wav, MCI does both
-          string a = p == sndSend ? "chats_send" : "chats_receive";
+          string a = "chats_" + name;
           Native.mciSendString("close " + a, null, 0, IntPtr.Zero);
           if (Native.mciSendString("open \"" + f + "\" type mpegvideo alias " + a, null, 0, IntPtr.Zero) != 0) throw new Exception("mci");
           Native.mciSendString("play " + a, null, 0, IntPtr.Zero);
@@ -443,7 +446,9 @@ namespace Chats {
         "Your own Chats sounds\r\n\r\n" +
         "Put files here named:\r\n" +
         "  receive.wav  (or receive.mp3)  - new message\r\n" +
-        "  send.wav     (or send.mp3)     - when you send a message\r\n\r\n" +
+        "  send.wav     (or send.mp3)     - when you send a message\r\n" +
+        "  hide.wav     (or hide.mp3)     - show/hide shortcut, hiding (TV power-off)\r\n" +
+        "  show.wav     (or show.mp3)     - show/hide shortcut, showing (TV power-on)\r\n\r\n" +
         "They're used right away, no restart. Delete a file to get the built-in sound back.\r\n" +
         "Keep them short (a second or two).\r\n");
       Process.Start("explorer.exe", "\"" + SoundsDir + "\"");
@@ -600,7 +605,7 @@ namespace Chats {
     }
 
     void ShowMain() {
-      if (crtOff) { crtOff = false; Crt("on"); }           // before Show(): the page is never seen un-animated
+      if (crtOff) { crtOff = false; Play(sndShow); Crt("on"); }   // before Show(): the page is never seen un-animated
       Show();
       if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
       Activate(); BringToFront();

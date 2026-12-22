@@ -4,7 +4,7 @@
 #   WIN_DIR  Windows-side build folder (default C:\Users\<you>\chats-build) - csc/ISCC can't use \\wsl$ paths
 set -e; cd "$(dirname "$0")"
 python3 ../tools/gen-theme.py
-VER=1.4.7
+VER=1.4.8
 WINUSER=$(/mnt/c/Windows/System32/cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
 WIN=${WIN_DIR:-/mnt/c/Users/$WINUSER/chats-build}
 CSC=/mnt/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe
@@ -24,14 +24,14 @@ LIB=$(ls -d packages/webview2/lib/net4* | sort | tail -1)
 LOADER=packages/webview2/runtimes/win-x64/native/WebView2Loader.dll
 
 rm -rf "$WIN"; mkdir -p "$WIN/out"
-cp Chats.cs chats.iss chats.ico icon-256.png js/*.js ../assets/panic.js ../assets/crt.js ../assets/theme.js ../assets/receive.wav ../assets/send.wav "$WIN/"
+cp Chats.cs chats.iss chats.ico icon-256.png js/*.js ../assets/panic.js ../assets/crt.js ../assets/theme.js ../assets/receive.wav ../assets/send.wav ../assets/crt-off.wav ../assets/crt-on.wav "$WIN/"
 cp "$LIB/Microsoft.Web.WebView2.Core.dll" "$LIB/Microsoft.Web.WebView2.WinForms.dll" "$WIN/"
 cp "$LIB/Microsoft.Web.WebView2.Core.dll" "$LIB/Microsoft.Web.WebView2.WinForms.dll" "$LOADER" "$WIN/out/"
 cd "$WIN"
 "$CSC" /nologo /target:winexe /optimize+ /platform:x64 /out:out\\Chats.exe /win32icon:chats.ico \
   /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll \
   /resource:bridge.js /resource:chatonly.js /resource:dark.js /resource:send.js \
-  /resource:blur.js /resource:panic.js /resource:crt.js /resource:theme.js /resource:receive.wav /resource:send.wav /resource:icon-256.png Chats.cs
+  /resource:blur.js /resource:panic.js /resource:crt.js /resource:theme.js /resource:receive.wav /resource:send.wav /resource:crt-off.wav /resource:crt-on.wav /resource:icon-256.png Chats.cs
 "$ISCC" /Q chats.iss
 mkdir -p dist; (cd out && zip -q -r "../dist/Chats-windows-portable-v$VER.zip" .)
 ls -la dist

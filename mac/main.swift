@@ -153,13 +153,16 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   var lastUnread = 0, lastReceive = Date.distantPast
   let sndReceive = Bundle.main.url(forResource: "receive", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }
   let sndSend = Bundle.main.url(forResource: "send", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }
+  let sndHide = Bundle.main.url(forResource: "crt-off", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }   // hotkey hide: encrypt + TV power-down
+  let sndShow = Bundle.main.url(forResource: "crt-on", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }    // hotkey show: TV power-up + decrypt
   var soundsOn: Bool {
     get { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "sounds") }
   }
   func play(_ s: NSSound?) {
     guard soundsOn else { return }
-    let name = s === sndSend ? "send" : "receive"
+    let name = s === sndSend ? "send" : s === sndHide ? "hide" : s === sndShow ? "show" : "receive"
+    if name == "hide" || name == "show" { sndHide?.stop(); sndShow?.stop() }   // pressed again mid-animation: only the newest plays
     if let c = customSound(name) { customPlaying[name]?.stop(); customPlaying[name] = c; c.play(); return }   // yours wins
     guard let s = s else { return }; s.stop(); s.play()
   }
@@ -184,6 +187,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
       Put files here named:
         receive.wav (or .mp3 / .m4a / .aiff / .caf)  - new message
         send.wav    (or .mp3 / .m4a / .aiff / .caf)  - when you send a message
+        hide.wav    (or .mp3 / .m4a / .aiff / .caf)  - show/hide shortcut, hiding (TV power-off)
+        show.wav    (or .mp3 / .m4a / .aiff / .caf)  - show/hide shortcut, showing (TV power-on)
 
       They're used right away, no restart. Delete a file to get the built-in sound back.
       Keep them short (a second or two).
@@ -281,7 +286,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
   func windowDidBecomeKey(_ n: Notification) {
     // hidden with the hotkey, back some other way (Dock, a banner, ⌘-Tab): the page is still powered off, turn it on
-    if crtOff && !hiding { crtOff = false; crt("on") }
+    if crtOff && !hiding { crtOff = false; play(sndShow); crt("on") }
     applyBlur()
   }
   // ⌘-Tab to Chats while its window is hidden: show it instead of an empty app
@@ -480,7 +485,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   func crt(_ mode: String) { web.evaluateJavaScript("window.__chatsCRT && window.__chatsCRT('\(mode)')", completionHandler: nil) }
   func powerOff() {
     hiding = true; crtOff = true; hideGen += 1; let gen = hideGen
-    crt("off")
+    play(sndHide); crt("off")
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.82) {
       guard self.hiding, gen == self.hideGen else { return }
       self.hiding = false; self.window.orderOut(nil); NSApp.hide(nil)
@@ -676,7 +681,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   @objc func zoomOut() { web.pageZoom = max(0.6, web.pageZoom - 0.1) }
   @objc func zoomReset() { web.pageZoom = 1 }
   @objc func showMain() {
-    if crtOff { crtOff = false; crt("on") }
+    if crtOff { crtOff = false; play(sndShow); crt("on") }
     window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
   }
 
