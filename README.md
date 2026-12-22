@@ -28,7 +28,7 @@ Get the latest version from **[Releases](../../releases/latest)**.
 
 ### macOS (12 Monterey or newer, Intel and Apple Silicon)
 
-1. Download `Chats-mac-v1.4.7.zip` and unzip it.
+1. Download `Chats-mac-v1.4.8.zip` and unzip it.
 2. Drag **Chats.app** into your **Applications** folder.
 3. The app isn't notarized by Apple, so the first time, **right-click Chats.app → Open → Open**.
    If macOS says it's damaged, run: `xattr -dr com.apple.quarantine /Applications/Chats.app`
