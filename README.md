@@ -15,7 +15,7 @@ The official Messenger desktop app is gone, and a Messenger tab in Chrome eats m
 - 💬 **Chats only**: no feed, Reels or Marketplace. Other Facebook links open in your browser.
 - 🔔 **Native notifications** when a message arrives and the window isn't in front
 - 🔊 **Sound effects**: a soft chime when you receive, a quick blip and a green glow when you send (toggle with ⇧⌘S), and a TV power-off / power-on with encrypt / decrypt chatter when you hide or show Chats with your shortcut
-- 🎵 **Your own sounds**: tray / View menu → **Open sounds folder**, drop in `receive.mp3` / `send.mp3` / `hide.mp3` / `show.mp3` (or `.wav`) and they're used right away. Delete them to get the built-in sounds back.
+- 🎵 **Your own sounds**: tray / View menu → **Open sounds folder**, drop in `receive.mp3` / `send.mp3` / `hide.mp3` / `show.mp3` / `panic-on.mp3` / `panic-off.mp3` (or `.wav`) and they're used right away. Delete them to get the built-in sounds back.
 - 🔴 **Unread badge** on the Dock icon
 - 🔒 **Stays logged in**. You sign in on Facebook's own page, and the app never sees your password.
 - 📎 Photos, files, downloads, voice and video calls
@@ -51,7 +51,7 @@ Chats uses the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already 
 - **Shortcuts (Windows):** close button = hide to tray (keeps notifications) · Ctrl+Q quit completely · Ctrl+Shift+S sounds on/off
 - 🙈 **Private notifications**: pop-ups show who messaged you, not what they said (turn message text on in the menu if you want it)
 - ⌨️ **Global hotkeys**: pick your own keys in **Shortcuts…** (Windows: tray menu · Mac: Chats menu) to show or hide Chats from any app, with a decrypt effect: your chats scramble into green code and power off like an old CRT, then decrypt back when you bring it up. No shortcut is set until you choose one.
-- 🟩 **Panic mode**: covers your chats with Matrix rain and mutes everything. Turn it on from the menu or with your own panic shortcut (set it in **Shortcuts…**), and the same way again to come back.
+- 🟩 **Panic mode**: covers your chats with Matrix rain and mutes everything, with its own alarm and all-clear sounds. Turn it on from the menu or with your own panic shortcut (set it in **Shortcuts…**), and the same way again to come back.
 - 🌙 **Quiet hours**: no pop-ups or sounds at night, during work hours, or until you turn it off. The unread badge still counts.
 - ⬆️ **Update check**: once a day Chats looks for a new release and lets you know
 - 🎨 **Its own look**: Inter for messages, JetBrains Mono for names and times, and your bubbles in a blue→red gradient that flows down the screen. Switch to **Full mono** (green), **Console** or **Messenger default** under **Style**, and pick **Small / Normal / Large** text.

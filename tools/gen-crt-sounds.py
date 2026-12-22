@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Chats hide / show sound effects, synthesised from scratch (no samples).
+"""Chats hide / show / panic sound effects, synthesised from scratch (no samples).
 
   crt-off.wav  hide: the text "encrypts" (data chatter), then an old TV powers down (whine falls, static, thump)
   crt-on.wav   show: the TV powers up (click, hum, rising whine, static), then the text "decrypts" (chatter -> chime)
+  panic-on.wav   panic: two alarm hits, a glitch zap, then the Matrix rain pours down
+  panic-off.wav  back to normal: the rain is pulled back up, then an "all clear" chime
 
-Timed to assets/crt.js (off 0.5 s, on 0.6 s + decrypt 0.15-0.9 s). Writes assets/crt-off.wav and assets/crt-on.wav.
+Timed to assets/crt.js (off 0.5 s, on 0.6 s + decrypt 0.15-0.9 s). Writes the four wavs to assets/.
 Created by aning with the help of Claude.
 """
 import os
@@ -121,3 +123,40 @@ for s, b in blips(0.18, 0.80, 0.14, sparse_end=True):
 add(on, 0.84, chime(1318.5, 0.25, 0.20))                      # E6 -> B6, like the receive chime's family
 add(on, 0.90, chime(1975.5, 0.2, 0.18))
 save("crt-on.wav", on)
+
+
+# Panic sounds come last: the generator is seeded, so new sounds above would change the ones already shipped.
+def alarm(f, dur, amp):
+    n = int(dur * SR); t = t_of(n)
+    e = np.minimum(1, t / 0.003) * np.minimum(1, (dur - t) / 0.012)
+    return amp * e * np.tanh(2.5 * np.sin(2 * np.pi * f * t))
+
+
+def rain(a, start, end, f0, f1, amp0, amp1, count):
+    """Digital drops: short chirps whose pitch and level drift f0 -> f1, amp0 -> amp1."""
+    for i in range(count):
+        k = i / (count - 1)
+        f = f0 * (f1 / f0) ** k * (0.8 + 0.4 * rng.random())
+        d = 0.05 + 0.03 * rng.random()
+        bend = 0.6 if f1 < f0 else 1.6                        # falling drops bend down, rising ones up
+        add(a, start + (end - start) * k + 0.01 * rng.random(), chirp(f, f * bend, d, amp0 + (amp1 - amp0) * k, decay=18))
+
+
+# ---- panic on: alarm, zap, rain falling ----
+pon = buf(1.15)
+add(pon, 0.0, alarm(988, 0.075, 0.30))
+add(pon, 0.085, alarm(740, 0.085, 0.30))
+add(pon, 0.17, click(0.4))
+add(pon, 0.17, chirp(3200, 90, 0.2, 0.34, curve=5))
+add(pon, 0.17, static(0.25, 0.28, 7000, 12))
+add(pon, 0.18, thump(50, 0.4, 0.5, decay=9))
+rain(pon, 0.26, 1.05, 3400, 500, 0.22, 0.05, 26)
+save("panic-on.wav", pon)
+
+# ---- panic off: rain rising, all clear ----
+poff = buf(0.95)
+rain(poff, 0.0, 0.42, 500, 3000, 0.06, 0.20, 16)
+add(poff, 0.05, chirp(120, 1500, 0.4, 0.16))
+add(poff, 0.46, chime(987.8, 0.4, 0.26))                      # B5 -> E6: resolved, all clear
+add(poff, 0.55, chime(1318.5, 0.4, 0.28))
+save("panic-off.wav", poff)

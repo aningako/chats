@@ -21,12 +21,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.8.0")]
-[assembly: AssemblyFileVersion("1.4.8.0")]
+[assembly: AssemblyVersion("1.4.9.0")]
+[assembly: AssemblyFileVersion("1.4.9.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.8";
+    public const string Version = "1.4.9";
     public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
@@ -65,7 +65,7 @@ namespace Chats {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ToolStripMenuItem soundsItem = new ToolStripMenuItem("Sounds");
     bool focused;
-    readonly SoundPlayer sndReceive, sndSend, sndHide, sndShow;
+    readonly SoundPlayer sndReceive, sndSend, sndHide, sndShow, sndPanicOn, sndPanicOff;
     readonly bool startHidden;
     bool quitting;
     int lastUnread;
@@ -84,6 +84,8 @@ namespace Chats {
       sndSend = new SoundPlayer(App.Res("send.wav")); sndSend.Load();
       sndHide = new SoundPlayer(App.Res("crt-off.wav")); sndHide.Load();   // hotkey hide: encrypt + TV power-down
       sndShow = new SoundPlayer(App.Res("crt-on.wav")); sndShow.Load();    // hotkey show: TV power-up + decrypt
+      sndPanicOn = new SoundPlayer(App.Res("panic-on.wav")); sndPanicOn.Load();      // alarm + Matrix rain
+      sndPanicOff = new SoundPlayer(App.Res("panic-off.wav")); sndPanicOff.Load();   // all clear
       BuildTray();
       // second launch -> show this window
       var t = new Thread(() => { while (true) { showEvent.WaitOne(); try { BeginInvoke((Action)ShowMain); } catch { } } });
@@ -266,7 +268,7 @@ namespace Chats {
     bool panic;
     readonly ToolStripMenuItem panicItem = new ToolStripMenuItem("Panic mode");
     readonly ToolStripMenuItem openItem = new ToolStripMenuItem("Open Chats");
-    void TogglePanic() { panic = !panic; panicItem.Checked = panic; ApplyPanic(); }
+    void TogglePanic() { panic = !panic; panicItem.Checked = panic; Play(panic ? sndPanicOn : sndPanicOff); ApplyPanic(); }
     void ApplyPanic() {
       if (web.CoreWebView2 == null) return;
       try { web.CoreWebView2.ExecuteScriptAsync("window.__chatsPanic && window.__chatsPanic(" + (panic ? "true" : "false") + ")"); } catch { }
@@ -419,13 +421,13 @@ namespace Chats {
 
     void Play(SoundPlayer p) {
       if (!SoundsOn) return;
-      string name = p == sndSend ? "send" : p == sndHide ? "hide" : p == sndShow ? "show" : "receive";
+      string name = p == sndSend ? "send" : p == sndHide ? "hide" : p == sndShow ? "show" : p == sndPanicOn ? "panic-on" : p == sndPanicOff ? "panic-off" : "receive";
       var f = CustomSound(name);
       try {
         if (f == null) p.Play();
         else if (f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) new SoundPlayer(f).Play();
         else {                                                 // mp3: SoundPlayer only does wav, MCI does both
-          string a = "chats_" + name;
+          string a = "chats_" + name.Replace('-', '_');
           Native.mciSendString("close " + a, null, 0, IntPtr.Zero);
           if (Native.mciSendString("open \"" + f + "\" type mpegvideo alias " + a, null, 0, IntPtr.Zero) != 0) throw new Exception("mci");
           Native.mciSendString("play " + a, null, 0, IntPtr.Zero);
@@ -448,7 +450,9 @@ namespace Chats {
         "  receive.wav  (or receive.mp3)  - new message\r\n" +
         "  send.wav     (or send.mp3)     - when you send a message\r\n" +
         "  hide.wav     (or hide.mp3)     - show/hide shortcut, hiding (TV power-off)\r\n" +
-        "  show.wav     (or show.mp3)     - show/hide shortcut, showing (TV power-on)\r\n\r\n" +
+        "  show.wav     (or show.mp3)     - show/hide shortcut, showing (TV power-on)\r\n" +
+        "  panic-on.wav  (or panic-on.mp3)   - panic mode on (alarm + Matrix rain)\r\n" +
+        "  panic-off.wav (or panic-off.mp3)  - panic mode off (all clear)\r\n\r\n" +
         "They're used right away, no restart. Delete a file to get the built-in sound back.\r\n" +
         "Keep them short (a second or two).\r\n");
       Process.Start("explorer.exe", "\"" + SoundsDir + "\"");

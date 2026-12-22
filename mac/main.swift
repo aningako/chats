@@ -155,14 +155,17 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   let sndSend = Bundle.main.url(forResource: "send", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }
   let sndHide = Bundle.main.url(forResource: "crt-off", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }   // hotkey hide: encrypt + TV power-down
   let sndShow = Bundle.main.url(forResource: "crt-on", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }    // hotkey show: TV power-up + decrypt
+  let sndPanicOn = Bundle.main.url(forResource: "panic-on", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }     // alarm + Matrix rain
+  let sndPanicOff = Bundle.main.url(forResource: "panic-off", withExtension: "wav").flatMap { NSSound(contentsOf: $0, byReference: true) }   // all clear
   var soundsOn: Bool {
     get { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "sounds") }
   }
   func play(_ s: NSSound?) {
     guard soundsOn else { return }
-    let name = s === sndSend ? "send" : s === sndHide ? "hide" : s === sndShow ? "show" : "receive"
+    let name = s === sndSend ? "send" : s === sndHide ? "hide" : s === sndShow ? "show" : s === sndPanicOn ? "panic-on" : s === sndPanicOff ? "panic-off" : "receive"
     if name == "hide" || name == "show" { sndHide?.stop(); sndShow?.stop() }   // pressed again mid-animation: only the newest plays
+    if name.hasPrefix("panic") { sndPanicOn?.stop(); sndPanicOff?.stop(); customPlaying["panic-on"]?.stop(); customPlaying["panic-off"]?.stop() }
     if let c = customSound(name) { customPlaying[name]?.stop(); customPlaying[name] = c; c.play(); return }   // yours wins
     guard let s = s else { return }; s.stop(); s.play()
   }
@@ -189,6 +192,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
         send.wav    (or .mp3 / .m4a / .aiff / .caf)  - when you send a message
         hide.wav    (or .mp3 / .m4a / .aiff / .caf)  - show/hide shortcut, hiding (TV power-off)
         show.wav    (or .mp3 / .m4a / .aiff / .caf)  - show/hide shortcut, showing (TV power-on)
+        panic-on.wav  (or .mp3 / .m4a / .aiff / .caf)  - panic mode on (alarm + Matrix rain)
+        panic-off.wav (or .mp3 / .m4a / .aiff / .caf)  - panic mode off (all clear)
 
       They're used right away, no restart. Delete a file to get the built-in sound back.
       Keep them short (a second or two).
@@ -343,7 +348,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   var panic = false
   var muted: Bool { panic || quietNow() }
   var panicMenuItem: NSMenuItem?
-  @objc func togglePanic() { panic.toggle(); panicMenuItem?.state = panic ? .on : .off; applyPanic() }
+  @objc func togglePanic() { panic.toggle(); panicMenuItem?.state = panic ? .on : .off; play(panic ? sndPanicOn : sndPanicOff); applyPanic() }
   func applyPanic() { web.evaluateJavaScript("window.__chatsPanic && window.__chatsPanic(\(panic))", completionHandler: nil) }
   @objc func togglePreviews(_ i: NSMenuItem) { showPreviews.toggle(); i.state = showPreviews ? .on : .off }
   @objc func setQuiet(_ i: NSMenuItem) {

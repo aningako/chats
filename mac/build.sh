@@ -3,7 +3,7 @@
 set -e; cd "$(dirname "$0")"
 APP=build/Chats.app; rm -rf build; mkdir -p $APP/Contents/{MacOS,Resources}
 swift icon.swift && mv icon-1024.png ../assets/icon-1024.png
-swift gen-sounds.swift && cp receive.wav send.wav ../assets/ && mv receive.wav send.wav $APP/Contents/Resources/ && python3 ../tools/gen-theme.py && cp ../assets/panic.js ../assets/crt.js ../assets/theme.js ../assets/crt-off.wav ../assets/crt-on.wav $APP/Contents/Resources/
+swift gen-sounds.swift && cp receive.wav send.wav ../assets/ && mv receive.wav send.wav $APP/Contents/Resources/ && python3 ../tools/gen-theme.py && cp ../assets/panic.js ../assets/crt.js ../assets/theme.js ../assets/crt-off.wav ../assets/crt-on.wav ../assets/panic-on.wav ../assets/panic-off.wav $APP/Contents/Resources/
 mkdir -p build/Chats.iconset
 for s in 16 32 128 256 512; do
   sips -z $s $s ../assets/icon-1024.png --out build/Chats.iconset/icon_${s}x${s}.png >/dev/null
@@ -24,7 +24,7 @@ cat > $APP/Contents/Info.plist <<PL
   <key>CFBundleExecutable</key><string>Chats</string>
   <key>CFBundleIconFile</key><string>Chats</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.4.8</string>
+  <key>CFBundleShortVersionString</key><string>1.4.9</string>
   <key>CFBundleVersion</key><string>11</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
