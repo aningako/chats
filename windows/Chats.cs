@@ -21,12 +21,12 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Chats")]
 [assembly: AssemblyDescription("Lightweight dark-only app for Facebook Messenger chats")]
 [assembly: AssemblyCopyright("Created by aning with the help of Claude")]
-[assembly: AssemblyVersion("1.4.9.0")]
-[assembly: AssemblyFileVersion("1.4.9.0")]
+[assembly: AssemblyVersion("1.4.10.0")]
+[assembly: AssemblyFileVersion("1.4.10.0")]
 
 namespace Chats {
   static class App {
-    public const string Version = "1.4.9";
+    public const string Version = "1.4.10";
     public const string KofiUrl = "https://ko-fi.com/aningako";
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Chats");
 
@@ -244,6 +244,10 @@ namespace Chats {
       get { return !File.Exists(Path.Combine(App.DataDir, "sounds-off")); }
       set { var f = Path.Combine(App.DataDir, "sounds-off"); if (value) File.Delete(f); else File.WriteAllText(f, "off"); }
     }
+    // Volume of every Chats sound; 100% = the sounds as they are
+    static readonly string[] VolumeKeys = { "100", "75", "50", "25" };
+    static readonly string[] VolumeNames = { "100%", "75%", "50%", "25%" };
+    string Volume { get { return Setting("volume.txt", VolumeKeys, "100"); } set { File.WriteAllText(Path.Combine(App.DataDir, "volume.txt"), value); } }
     static bool Flag(string name) { return File.Exists(Path.Combine(App.DataDir, name)); }
     static void SetFlag(string name, bool on) { var f = Path.Combine(App.DataDir, name); if (on) File.WriteAllText(f, "on"); else File.Delete(f); }
     bool ShowPreviews { get { return Flag("show-previews"); } set { SetFlag("show-previews", value); } }   // default: hidden
@@ -424,15 +428,41 @@ namespace Chats {
       string name = p == sndSend ? "send" : p == sndHide ? "hide" : p == sndShow ? "show" : p == sndPanicOn ? "panic-on" : p == sndPanicOff ? "panic-off" : "receive";
       var f = CustomSound(name);
       try {
-        if (f == null) p.Play();
-        else if (f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) new SoundPlayer(f).Play();
-        else {                                                 // mp3: SoundPlayer only does wav, MCI does both
+        int vol = int.Parse(Volume);
+        if (f == null) (vol == 100 ? p : Quieter(name, vol)).Play();
+        else if (vol == 100 && f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) new SoundPlayer(f).Play();
+        else {                                                 // mp3 or a lower volume: SoundPlayer does neither, MCI does both
           string a = "chats_" + name.Replace('-', '_');
           Native.mciSendString("close " + a, null, 0, IntPtr.Zero);
           if (Native.mciSendString("open \"" + f + "\" type mpegvideo alias " + a, null, 0, IntPtr.Zero) != 0) throw new Exception("mci");
+          Native.mciSendString("setaudio " + a + " volume to " + vol * 10, null, 0, IntPtr.Zero);   // 0-1000
           Native.mciSendString("play " + a, null, 0, IntPtr.Zero);
         }
       } catch { try { p.Play(); } catch { } }                 // bad custom file: fall back to the built-in sound
+    }
+
+    // Built-in sound at a lower volume: SoundPlayer has no volume, so scale the samples (made once per sound + volume)
+    static readonly Dictionary<string, SoundPlayer> quieter = new Dictionary<string, SoundPlayer>();
+    static SoundPlayer Quieter(string name, int vol) {
+      SoundPlayer p; var key = name + vol;
+      if (quieter.TryGetValue(key, out p)) return p;
+      var ms = new MemoryStream();
+      using (var r = App.Res((name == "hide" ? "crt-off" : name == "show" ? "crt-on" : name) + ".wav")) r.CopyTo(ms);
+      p = new SoundPlayer(new MemoryStream(ScaleWav(ms.ToArray(), vol))); p.Load();
+      return quieter[key] = p;
+    }
+    static byte[] ScaleWav(byte[] b, int vol) {                // 16-bit PCM; walks the chunks to the samples
+      for (int i = 12; i + 8 <= b.Length; ) {
+        int len = BitConverter.ToInt32(b, i + 4), at = i + 8;
+        if (b[i] == 'd' && b[i + 1] == 'a' && b[i + 2] == 't' && b[i + 3] == 'a') {
+          for (int j = at; j + 1 < Math.Min(b.Length, at + len); j += 2) {
+            int v = BitConverter.ToInt16(b, j) * vol / 100; b[j] = (byte)v; b[j + 1] = (byte)(v >> 8);
+          }
+          break;
+        }
+        i = at + len + (len & 1);
+      }
+      return b;
     }
 
     // ---------- custom sounds: your own receive / send (.wav or .mp3) in %LOCALAPPDATA%\Chats\sounds ----------
@@ -497,6 +527,7 @@ namespace Chats {
       soundsItem.Checked = SoundsOn;
       soundsItem.Click += (s, e) => { SoundsOn = !SoundsOn; soundsItem.Checked = SoundsOn; if (SoundsOn) Play(sndSend); };
       menu.Items.Add(soundsItem);
+      menu.Items.Add(Choice("Volume", VolumeKeys, VolumeNames, () => Volume, v => { Volume = v; Play(sndReceive); }));   // plays a sample
       menu.Items.Add("Open sounds folder (your own sounds)…", null, (s, e) => OpenSoundsFolder());
       var prevItem = new ToolStripMenuItem("Show message text in notifications") { Checked = ShowPreviews };
       prevItem.Click += (s, e) => { ShowPreviews = !ShowPreviews; prevItem.Checked = ShowPreviews; };

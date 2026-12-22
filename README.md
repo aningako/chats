@@ -15,6 +15,7 @@ The official Messenger desktop app is gone, and a Messenger tab in Chrome eats m
 - 💬 **Chats only**: no feed, Reels or Marketplace. Other Facebook links open in your browser.
 - 🔔 **Native notifications** when a message arrives and the window isn't in front
 - 🔊 **Sound effects**: a soft chime when you receive, a quick blip and a green glow when you send (toggle with ⇧⌘S), and a TV power-off / power-on with encrypt / decrypt chatter when you hide or show Chats with your shortcut
+- 🎚️ **Volume**: 100 / 75 / 50 / 25% for all Chats sounds, including your own (tray / View menu → **Volume**)
 - 🎵 **Your own sounds**: tray / View menu → **Open sounds folder**, drop in `receive.mp3` / `send.mp3` / `hide.mp3` / `show.mp3` / `panic-on.mp3` / `panic-off.mp3` (or `.wav`) and they're used right away. Delete them to get the built-in sounds back.
 - 🔴 **Unread badge** on the Dock icon
 - 🔒 **Stays logged in**. You sign in on Facebook's own page, and the app never sees your password.

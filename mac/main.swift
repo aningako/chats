@@ -161,13 +161,22 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     get { UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "sounds") }
   }
+  // Volume of every Chats sound; 100% = the sounds as they are
+  static let volumeKeys = ["100", "75", "50", "25"]
+  static let volumeNames = ["100%", "75%", "50%", "25%"]
+  var volume: String {
+    get { let v = UserDefaults.standard.string(forKey: "volume") ?? "100"; return Delegate.volumeKeys.contains(v) ? v : "100" }
+    set { UserDefaults.standard.set(newValue, forKey: "volume") }
+  }
+  @objc func setVolume(_ i: NSMenuItem) { volume = Delegate.volumeKeys[i.tag]; i.menu?.items.forEach { $0.state = $0 === i ? .on : .off }; play(sndReceive) }   // plays a sample
   func play(_ s: NSSound?) {
     guard soundsOn else { return }
     let name = s === sndSend ? "send" : s === sndHide ? "hide" : s === sndShow ? "show" : s === sndPanicOn ? "panic-on" : s === sndPanicOff ? "panic-off" : "receive"
     if name == "hide" || name == "show" { sndHide?.stop(); sndShow?.stop() }   // pressed again mid-animation: only the newest plays
     if name.hasPrefix("panic") { sndPanicOn?.stop(); sndPanicOff?.stop(); customPlaying["panic-on"]?.stop(); customPlaying["panic-off"]?.stop() }
-    if let c = customSound(name) { customPlaying[name]?.stop(); customPlaying[name] = c; c.play(); return }   // yours wins
-    guard let s = s else { return }; s.stop(); s.play()
+    let vol = (Float(volume) ?? 100) / 100
+    if let c = customSound(name) { c.volume = vol; customPlaying[name]?.stop(); customPlaying[name] = c; c.play(); return }   // yours wins
+    guard let s = s else { return }; s.stop(); s.volume = vol; s.play()
   }
 
   // ---------- custom sounds: your own receive / send in ~/Library/Application Support/Chats/sounds ----------
@@ -604,7 +613,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     let c = UNMutableNotificationContent()
     c.title = d["title"] as? String ?? "New message"; c.body = showPreviews ? (d["body"] as? String ?? "") : "New message"
-    let custom = customSound("receive") != nil                     // banners can't play your file: play it ourselves
+    let custom = customSound("receive") != nil || volume != "100"   // banners can't play your file or a lower volume: play it ourselves
     if custom && soundsOn && !chimeAlreadyPlayed { play(sndReceive) }
     c.sound = soundsOn && !chimeAlreadyPlayed && !custom ? UNNotificationSound(named: UNNotificationSoundName("receive.wav")) : nil
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
@@ -742,7 +751,7 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
                  item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                  item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
     sub("View", [item("Reload", #selector(reload), "r"), item("Home", #selector(goHome), "0", [.command, .shift]), .separator(),
-                 item("Zoom In", #selector(zoomIn), "+"), hidden(item("Zoom In", #selector(zoomIn), "=")), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), item("Open Sounds Folder (your own sounds)…", #selector(openSoundsFolder), ""), previewsItem(), quietItem(), .separator(),
+                 item("Zoom In", #selector(zoomIn), "+"), hidden(item("Zoom In", #selector(zoomIn), "=")), item("Zoom Out", #selector(zoomOut), "-"), item("Actual Size", #selector(zoomReset), "0"), .separator(), soundsItem(), choiceItem("Volume", Delegate.volumeNames, Delegate.volumeKeys, volume, #selector(setVolume(_:))), item("Open Sounds Folder (your own sounds)…", #selector(openSoundsFolder), ""), previewsItem(), quietItem(), .separator(),
                  choiceItem("Style", Delegate.styleNames, Delegate.styleKeys, look, #selector(setStyle(_:))),
                  choiceItem("Text Size", Delegate.sizeNames, Delegate.sizeKeys, textSize, #selector(setTextSize(_:))), .separator(), panicItem()])
     sub("Window", [item("Chats", #selector(showMain), "1"),
