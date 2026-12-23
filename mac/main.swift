@@ -308,7 +308,13 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
     if !window.isVisible && !window.isMiniaturized && !calls.contains(where: { $0.win.isVisible }) && shortcutsPanel?.isVisible != true { showMain() }
   }
   func windowDidResignKey(_ n: Notification) { applyBlur() }
-  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook() } }
+  func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook(); makeOpaque() } }
+  // The page is dark once loaded: draw the web view opaque again. A transparent web view makes the window server
+  // blend the whole page on every frame, which made scrolling and typing lag on older Intel Macs.
+  func makeOpaque() {
+    guard (web.value(forKey: "drawsBackground") as? Bool) == false else { return }
+    web.underPageBackgroundColor = .black; web.setValue(true, forKey: "drawsBackground")
+  }
 
   // ---------- look: style + text size (assets/theme.js) ----------
   static let styleKeys = ["hyper", "mono", "console", "messenger"]
