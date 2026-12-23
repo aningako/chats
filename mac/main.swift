@@ -309,6 +309,21 @@ final class Delegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
   }
   func windowDidResignKey(_ n: Notification) { applyBlur() }
   func webView(_ w: WKWebView, didFinish n: WKNavigation!) { if w === web { applyBlur(); applyPanic(); applyLook(); makeOpaque() } }
+
+  // Messenger's page process can crash inside macOS 12's JavaScriptCore (GC). WebKit then leaves a half-alive page:
+  // sending still works but the history never loads. Reload the chat it was on; back off if it keeps crashing.
+  var crashTimes: [Date] = []
+  func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+    guard w === web else { w.reload(); return }
+    let now = Date()
+    crashTimes = crashTimes.filter { now.timeIntervalSince($0) < 300 } + [now]
+    let host = w.url?.host ?? ""
+    let url = (host.hasSuffix("facebook.com") || host.hasSuffix("messenger.com")) ? w.url! : CHAT_HOME
+    NSLog("Chats: web content process died (%d in 5 min), reloading %@", crashTimes.count, url.absoluteString)
+    DispatchQueue.main.asyncAfter(deadline: .now() + (crashTimes.count >= 3 ? 30 : 1)) { [weak self] in
+      self?.web.load(URLRequest(url: url))
+    }
+  }
   // The page is dark once loaded: draw the web view opaque again. A transparent web view makes the window server
   // blend the whole page on every frame, which made scrolling and typing lag on older Intel Macs.
   func makeOpaque() {
